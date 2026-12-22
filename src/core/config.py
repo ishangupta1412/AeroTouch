@@ -138,9 +138,10 @@ def load_config(
         except Exception:
             pass
 
-    # Ensure release_threshold always preserves minimum hysteresis above pinch_threshold
-    if cfg.release_threshold <= cfg.pinch_threshold + 0.04:
-        cfg.release_threshold = min(0.58, cfg.pinch_threshold + 0.10)
+    # Ensure release_threshold preserves hysteresis above BOTH left and right pinch thresholds
+    min_rel = max(cfg.pinch_threshold + 0.08, cfg.middle_pinch_threshold + 0.05)
+    if cfg.release_threshold < min_rel:
+        cfg.release_threshold = round(min(0.58, min_rel), 4)
 
     # Ensure middle_pinch_threshold scales cleanly if not explicitly calibrated
     if cfg.middle_pinch_threshold < cfg.pinch_threshold:

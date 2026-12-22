@@ -156,9 +156,24 @@ class AirCanvasOverlay:
         self.root.withdraw()
         self._is_visible = False
 
+        # Use full virtual screen bounds across all monitors
+        vx, vy = 0, 0
         sw = self.root.winfo_screenwidth()
         sh = self.root.winfo_screenheight()
-        self.root.geometry(f"{sw}x{sh}+0+0")
+        try:
+            import ctypes
+            user32 = ctypes.windll.user32
+            vw = int(user32.GetSystemMetrics(78))  # SM_CXVIRTUALSCREEN
+            vh = int(user32.GetSystemMetrics(79))  # SM_CYVIRTUALSCREEN
+            if vw > 0 and vh > 0:
+                vx = int(user32.GetSystemMetrics(76))  # SM_XVIRTUALSCREEN
+                vy = int(user32.GetSystemMetrics(77))  # SM_YVIRTUALSCREEN
+                sw, sh = vw, vh
+        except Exception:
+            pass
+        self._origin_x = vx
+        self._origin_y = vy
+        self.root.geometry(f"{sw}x{sh}+{vx}+{vy}")
 
         self.canvas = tk.Canvas(
             self.root,
@@ -201,7 +216,9 @@ class AirCanvasOverlay:
                     self._strokes.clear()
                     self._current_stroke.clear()
                 elif mtype == "cursor":
-                    cx, cy = msg["x"], msg["y"]
+                    ox = getattr(self, "_origin_x", 0)
+                    oy = getattr(self, "_origin_y", 0)
+                    cx, cy = msg["x"] - ox, msg["y"] - oy
                     self.laser_pos = (cx, cy)
                     if self.drawing_enabled and msg.get("drawing_down", False):
                         pt = StrokePoint(cx, cy, color=self.current_color, width=self.brush_width)

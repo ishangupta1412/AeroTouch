@@ -21,7 +21,7 @@ class TestLiveAccessibility(unittest.TestCase):
             max_target_width=300,
             max_target_height=100
         )
-        self.inspector._get_uia_client = MagicMock(return_value=None)
+        self.inspector._probe_uia_at_point = MagicMock(return_value=None)
 
     def test_interactive_button_extracted(self):
         mock_user32 = MagicMock()

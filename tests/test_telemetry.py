@@ -46,7 +46,7 @@ class TestTelemetryAndAnalyst(unittest.TestCase):
 
     def test_analyst_profile_load_save(self):
         profile = self.analyst.load_user_profile()
-        self.assertEqual(profile["pinch_threshold"], 0.36)
+        self.assertEqual(profile["pinch_threshold"], 0.30)
         self.assertEqual(profile["confirm_frames"], 2)
 
         # Modify and save

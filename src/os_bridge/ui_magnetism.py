@@ -8,6 +8,7 @@ Allows effortless sub-pixel targeting on 16px buttons, tabs, and checkboxes:
 """
 
 import math
+import threading
 import time
 from typing import Dict, List, Optional, Tuple
 
@@ -56,15 +57,17 @@ class UIMagnetismEngine:
 
         self._active_targets: Dict[str, UITargetRect] = {}
         self.current_locked_target: Optional[str] = None
+        self._lock = threading.Lock()
 
     def register_target(self, target_id: str, left: int, top: int, right: int, bottom: int) -> None:
         """Registers or refreshes a UI element boundary rect, evicting stale targets."""
         now = time.perf_counter()
-        self._active_targets[target_id] = UITargetRect(target_id, left, top, right, bottom, timestamp=now)
-        if len(self._active_targets) > self.max_targets:
-            oldest_key = min(self._active_targets, key=lambda k: self._active_targets[k].last_seen)
-            if oldest_key != target_id:
-                self._active_targets.pop(oldest_key, None)
+        with self._lock:
+            self._active_targets[target_id] = UITargetRect(target_id, left, top, right, bottom, timestamp=now)
+            if len(self._active_targets) > self.max_targets:
+                oldest_key = min(self._active_targets, key=lambda k: self._active_targets[k].last_seen)
+                if oldest_key != target_id:
+                    self._active_targets.pop(oldest_key, None)
 
     def _prune_stale_targets(self, now: float) -> None:
         stale = [k for k, t in self._active_targets.items() if (now - t.last_seen) > self.ttl_seconds]
@@ -73,8 +76,9 @@ class UIMagnetismEngine:
 
     def clear_targets(self) -> None:
         """Clears all dynamic target rects."""
-        self._active_targets.clear()
-        self.current_locked_target = None
+        with self._lock:
+            self._active_targets.clear()
+            self.current_locked_target = None
 
     def apply_magnetism(
         self,
@@ -92,16 +96,18 @@ class UIMagnetismEngine:
             self.current_locked_target = None
             return screen_x, screen_y, None
 
-        self._prune_stale_targets(time.perf_counter())
+        now = time.perf_counter()
+        with self._lock:
+            self._prune_stale_targets(now)
 
-        nearest_target: Optional[UITargetRect] = None
-        min_dist: float = float("inf")
+            nearest_target: Optional[UITargetRect] = None
+            min_dist: float = float("inf")
 
-        for target in self._active_targets.values():
-            dist = target.distance_to_center(screen_x, screen_y)
-            if dist < self.snap_radius and dist < min_dist:
-                min_dist = dist
-                nearest_target = target
+            for target in self._active_targets.values():
+                dist = target.distance_to_center(screen_x, screen_y)
+                if dist < self.snap_radius and dist < min_dist:
+                    min_dist = dist
+                    nearest_target = target
 
         if nearest_target is not None:
             # Elastic gravitational attraction towards center

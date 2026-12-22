@@ -190,17 +190,23 @@ class DualHandTracker:
         if detection_result.hand_landmarks and detection_result.handedness:
             num_detected = len(detection_result.hand_landmarks)
             is_mirrored = getattr(self, "mirrored", True)
+            world_list = getattr(detection_result, "hand_world_landmarks", None) or []
+
+            def _extract_world(idx: int) -> Optional[List[Tuple[float, float, float]]]:
+                if idx < len(world_list) and world_list[idx]:
+                    return [(lm.x, lm.y, lm.z) for lm in world_list[idx]]
+                return None
 
             if num_detected == 1:
-                # Single hand detected
                 landmarks = detection_result.hand_landmarks[0]
                 pts = [(lm.x, lm.y, lm.z) for lm in landmarks]
+                w_pts = _extract_world(0)
                 raw_cat = detection_result.handedness[0][0]
                 raw_label = raw_cat.category_name
                 score = getattr(raw_cat, "score", 1.0)
 
                 label = self._verify_anatomical_handedness(pts, raw_label, score=score)
-                hand_obj = HandLandmarks(points=pts, handedness=label)
+                hand_obj = HandLandmarks(points=pts, handedness=label, world_points=w_pts)
                 if label == "Right":
                     right_hand = hand_obj
                     left_hand = None
@@ -209,12 +215,10 @@ class DualHandTracker:
                     left_hand = hand_obj
 
             elif num_detected >= 2:
-                # Dual-hand tracking:
-                # 1. Verify each hand anatomically (handles palm/back flip & mirror correction)
-                # 2. If MediaPipe emits duplicate labels ([Right, Right] or [Left, Left]),
-                #    resolve deterministically by spatial position on screen.
                 pts0 = [(lm.x, lm.y, lm.z) for lm in detection_result.hand_landmarks[0]]
                 pts1 = [(lm.x, lm.y, lm.z) for lm in detection_result.hand_landmarks[1]]
+                w_pts0 = _extract_world(0)
+                w_pts1 = _extract_world(1)
                 cat0 = detection_result.handedness[0][0]
                 cat1 = detection_result.handedness[1][0]
 
@@ -228,18 +232,26 @@ class DualHandTracker:
                 if label0 != label1:
                     if label0 == "Right":
                         right_pts, left_pts = pts0, pts1
+                        right_w, left_w = w_pts0, w_pts1
                     else:
                         right_pts, left_pts = pts1, pts0
+                        right_w, left_w = w_pts1, w_pts0
                 else:
                     wrist_x0 = pts0[0][0]
                     wrist_x1 = pts1[0][0]
                     if is_mirrored:
-                        right_pts, left_pts = (pts0, pts1) if wrist_x0 >= wrist_x1 else (pts1, pts0)
+                        if wrist_x0 >= wrist_x1:
+                            right_pts, left_pts, right_w, left_w = pts0, pts1, w_pts0, w_pts1
+                        else:
+                            right_pts, left_pts, right_w, left_w = pts1, pts0, w_pts1, w_pts0
                     else:
-                        right_pts, left_pts = (pts0, pts1) if wrist_x0 <= wrist_x1 else (pts1, pts0)
+                        if wrist_x0 <= wrist_x1:
+                            right_pts, left_pts, right_w, left_w = pts0, pts1, w_pts0, w_pts1
+                        else:
+                            right_pts, left_pts, right_w, left_w = pts1, pts0, w_pts1, w_pts0
 
-                right_hand = HandLandmarks(points=right_pts, handedness="Right")
-                left_hand = HandLandmarks(points=left_pts, handedness="Left")
+                right_hand = HandLandmarks(points=right_pts, handedness="Right", world_points=right_w)
+                left_hand = HandLandmarks(points=left_pts, handedness="Left", world_points=left_w)
 
         return right_hand, left_hand
 

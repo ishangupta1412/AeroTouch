@@ -252,6 +252,60 @@ class TestGoldenBenchmark(unittest.TestCase):
         orch.kernel.mouse_down.assert_called_once_with(left=True)
         orch.kernel.mouse_up.assert_called_once_with(left=True)
 
+    def test_left_hand_hysteresis_rejects_single_frame_glitch(self):
+        from src.gestures.engine import BimanualEngine, HandMode
+        eng = BimanualEngine()
+        fist_l = _make_anatomical_hand(curled_fist=True, handedness="Left")
+        open_l = _make_anatomical_hand(thumb_index_gap=0.14, handedness="Left")
+
+        # Single-frame fist glitch must stay in POINTER_NAV
+        self.assertEqual(eng.evaluate_left_modifier(fist_l), HandMode.POINTER_NAV)
+        self.assertEqual(eng.evaluate_left_modifier(open_l), HandMode.POINTER_NAV)
+        # Two consecutive frames confirm WINDOW_SNAP
+        self.assertEqual(eng.evaluate_left_modifier(fist_l), HandMode.POINTER_NAV)
+        self.assertEqual(eng.evaluate_left_modifier(fist_l), HandMode.WINDOW_SNAP)
+
+    def test_opening_pinch_never_promotes_to_pinch_hold(self):
+        from src.gestures.engine import BimanualEngine
+        eng = BimanualEngine(pinch_threshold=0.30, release_threshold=0.39, confirm_frames=2, hold_threshold_seconds=0.20)
+        tight = _make_anatomical_hand(thumb_index_gap=0.015)
+        opening = _make_anatomical_hand(thumb_index_gap=0.078)  # norm ~ 0.35 (between pinch 0.30 and release 0.39)
+
+        eng.evaluate_right_action(tight, now=1.00)
+        s2 = eng.evaluate_right_action(tight, now=1.02)
+        self.assertEqual(s2["click_event"], "LEFT_CLICK")
+
+        # Past hold threshold, but fingers are already opening (> pinch_threshold) -> must NOT fire PINCH_DOWN
+        s3 = eng.evaluate_right_action(opening, now=1.30)
+        self.assertIsNone(s3["pinch_hold_event"])
+        self.assertFalse(s3["is_pinch_holding"])
+
+    def test_ui_magnetism_concurrent_thread_safety(self):
+        import threading
+        from src.os_bridge.ui_magnetism import UIMagnetismEngine
+        mag = UIMagnetismEngine(snap_radius=40.0, max_targets=16)
+        errors = []
+
+        def _writer():
+            try:
+                for i in range(200):
+                    mag.register_target(f"t_{i % 24}", 100, 100, 140, 140)
+            except Exception as e:
+                errors.append(e)
+
+        def _reader():
+            try:
+                for _ in range(200):
+                    mag.apply_magnetism(120, 120, cursor_speed=0.05)
+            except Exception as e:
+                errors.append(e)
+
+        t1 = threading.Thread(target=_writer)
+        t2 = threading.Thread(target=_reader)
+        t1.start(); t2.start()
+        t1.join(); t2.join()
+        self.assertEqual(errors, [])
+
 
 if __name__ == "__main__":
     unittest.main()

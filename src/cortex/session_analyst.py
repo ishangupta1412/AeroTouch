@@ -72,8 +72,9 @@ class SessionAnalyst:
     def load_user_profile(self) -> Dict[str, Any]:
         """Loads the current user profile (learned thresholds) or returns defaults."""
         defaults = {
-            "pinch_threshold": 0.36,
-            "release_threshold": 0.46,
+            "pinch_threshold": 0.30,
+            "middle_pinch_threshold": 0.35,
+            "release_threshold": 0.39,
             "debounce_seconds": 0.15,
             "confirm_frames": 2,
             "deadband": 0.0020,
@@ -138,7 +139,7 @@ class SessionAnalyst:
                         right_click_count += 1
                     elif action == "WINDOW_DRAG_START":
                         fist_drag_count += 1
-                    if 0.36 <= pd <= 0.45 and not entry.get("is_pinching", False):
+                    if 0.30 <= pd <= 0.39 and not entry.get("is_pinching", False):
                         near_miss_count += 1
 
         except Exception:
@@ -299,6 +300,12 @@ class SessionAnalyst:
                     if key == "confirm_frames":
                         clamped = int(clamped)
                     profile[key] = clamped
+
+        # Preserve pinch/release hysteresis invariant
+        p_thr = float(profile.get("pinch_threshold", 0.30))
+        r_thr = float(profile.get("release_threshold", 0.39))
+        if r_thr < p_thr + 0.06:
+            profile["release_threshold"] = round(min(0.55, p_thr + 0.09), 4)
 
         profile["sessions_analyzed"] = profile.get("sessions_analyzed", 0) + 1
         return profile

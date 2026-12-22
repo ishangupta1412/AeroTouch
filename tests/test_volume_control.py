@@ -65,11 +65,15 @@ class TestMediaScalarController(unittest.TestCase):
         points_peace[18] = (0.8, 0.7, 0.0)
         left_hand = HandLandmarks(points=points_peace, handedness="Left")
 
-        # Right hand: open navigation
+        # Right hand: open navigation (index extended)
         points_right = [(0.5, 0.8, 0.0)] * 21
+        points_right[9] = (0.5, 0.5, 0.0)
+        points_right[8] = (0.5, 0.2, 0.0)
         right_hand = HandLandmarks(points=points_right, handedness="Right")
 
-        res = orchestrator.process_spatial_frame(right_hand, left_hand, timestamp=1.0)
+        # 2 frames to confirm MEDIA_CONTROL hysteresis
+        orchestrator.process_spatial_frame(right_hand, left_hand, timestamp=1.0)
+        res = orchestrator.process_spatial_frame(right_hand, left_hand, timestamp=1.02)
         self.assertEqual(res["mode"], "MEDIA_CONTROL")
         self.assertEqual(res["action_executed"], "VOLUME_SCALAR_75")
 

@@ -57,9 +57,12 @@ EXTENDED_KEYS = {
     int(VirtualKey.VK_LEFT),
     int(VirtualKey.VK_RIGHT),
     int(VirtualKey.VK_LWIN),
-    int(VirtualKey.VK_RETURN),
-    int(VirtualKey.VK_ESCAPE),
-    int(VirtualKey.VK_SPACE),
+    0x21,  # VK_PRIOR (Page Up)
+    0x22,  # VK_NEXT (Page Down)
+    0x23,  # VK_END
+    0x24,  # VK_HOME
+    0x2D,  # VK_INSERT
+    0x2E,  # VK_DELETE
 }
 
 
@@ -68,17 +71,48 @@ class Win32KernelBridge:
 
     def __init__(self):
         self.user32 = ctypes.windll.user32
-        # Enable DPI awareness to get exact hardware pixel metrics
+        self._input_lock = threading.Lock()
+        # Enable Per-Monitor v2 DPI awareness to get exact hardware pixel metrics
         try:
-            ctypes.windll.shcore.SetProcessDpiAwareness(2)
+            self.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
         except Exception:
             try:
-                self.user32.SetProcessDPIAware()
+                ctypes.windll.shcore.SetProcessDpiAwareness(2)
             except Exception:
-                pass
+                try:
+                    self.user32.SetProcessDPIAware()
+                except Exception:
+                    pass
 
+        self._configure_ctypes_signatures()
         self.screen_width = self.user32.GetSystemMetrics(0)
         self.screen_height = self.user32.GetSystemMetrics(1)
+
+    def _configure_ctypes_signatures(self) -> None:
+        """Declares explicit 64-bit safe argtypes/restype on user32 functions."""
+        from ctypes import wintypes
+        try:
+            self.user32.SetCursorPos.argtypes = [ctypes.c_int, ctypes.c_int]
+            self.user32.SetCursorPos.restype = wintypes.BOOL
+            self.user32.mouse_event.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.c_size_t]
+            self.user32.keybd_event.argtypes = [wintypes.BYTE, wintypes.BYTE, wintypes.DWORD, ctypes.c_size_t]
+            self.user32.GetForegroundWindow.restype = wintypes.HWND
+            self.user32.WindowFromPoint.argtypes = [wintypes.POINT]
+            self.user32.WindowFromPoint.restype = wintypes.HWND
+            self.user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+            self.user32.GetAncestor.restype = wintypes.HWND
+            self.user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+            self.user32.GetWindowRect.restype = wintypes.BOOL
+            self.user32.SetWindowPos.argtypes = [
+                wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT
+            ]
+            self.user32.SetWindowPos.restype = wintypes.BOOL
+            self.user32.IsZoomed.argtypes = [wintypes.HWND]
+            self.user32.IsZoomed.restype = wintypes.BOOL
+            self.user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+            self.user32.ShowWindow.restype = wintypes.BOOL
+        except Exception:
+            pass
 
     def get_screen_resolution(self) -> Tuple[int, int]:
         return self.screen_width, self.screen_height
@@ -114,19 +148,22 @@ class Win32KernelBridge:
         self.user32.mouse_event(flags, 0, 0, 0, 0)
 
     def click(self, left: bool = True) -> None:
-        """Non-blocking atomic click event queued directly into the Win32 input stream."""
-        self.mouse_down(left)
-        self.mouse_up(left)
+        """Thread-safe atomic click event queued directly into the Win32 input stream."""
+        with self._input_lock:
+            self.mouse_down(left)
+            self.mouse_up(left)
 
     def scroll(self, steps: int) -> None:
         """Scroll wheel (positive = up, negative = down)."""
-        self.user32.mouse_event(MOUSEEVENTF_WHEEL, 0, 0, int(steps * WHEEL_DELTA), 0)
+        with self._input_lock:
+            self.user32.mouse_event(MOUSEEVENTF_WHEEL, 0, 0, int(steps * WHEEL_DELTA), 0)
 
     def zoom(self, steps: int) -> None:
         """Zooms via Ctrl + MouseWheel (positive = zoom in, negative = zoom out)."""
-        self.key_down(VirtualKey.VK_CONTROL)
-        self.scroll(steps)
-        self.key_up(VirtualKey.VK_CONTROL)
+        with self._input_lock:
+            self.key_down(VirtualKey.VK_CONTROL)
+            self.user32.mouse_event(MOUSEEVENTF_WHEEL, 0, 0, int(steps * WHEEL_DELTA), 0)
+            self.key_up(VirtualKey.VK_CONTROL)
 
     def key_down(self, vk_code: int) -> None:
         vk = int(vk_code)
@@ -158,10 +195,11 @@ class Win32KernelBridge:
 
     def hotkey(self, *vk_codes: int) -> None:
         """Chords multiple keys sequentially and releases in reverse order."""
-        for vk in vk_codes:
-            self.key_down(vk)
-        for vk in reversed(vk_codes):
-            self.key_up(vk)
+        with self._input_lock:
+            for vk in vk_codes:
+                self.key_down(vk)
+            for vk in reversed(vk_codes):
+                self.key_up(vk)
 
     def get_foreground_window(self) -> int:
         """Returns HWND of the currently active foreground window."""
@@ -174,14 +212,7 @@ class Win32KernelBridge:
         transparent HUD overlays (Dynamic Island, AirCanvas, Floating Orb, taskbar, desktop).
         Falls back to active foreground window if valid.
         """
-        import ctypes
         from ctypes import wintypes
-
-        class POINT(ctypes.Structure):
-            _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
-
-        self.user32.WindowFromPoint.argtypes = [POINT]
-        self.user32.WindowFromPoint.restype = wintypes.HWND
 
         def is_draggable(hwnd: int) -> bool:
             if not hwnd or not self.user32.IsWindow(hwnd) or not self.user32.IsWindowVisible(hwnd):
@@ -199,7 +230,7 @@ class Win32KernelBridge:
             return True
 
         # 1. Probe window directly beneath cursor
-        pt = POINT(int(cursor_x), int(cursor_y))
+        pt = wintypes.POINT(int(cursor_x), int(cursor_y))
         w = self.user32.WindowFromPoint(pt)
         if w:
             root = self.user32.GetAncestor(w, 2) or w  # GA_ROOT = 2
@@ -221,21 +252,18 @@ class Win32KernelBridge:
 
     def get_window_rect(self, hwnd: int) -> tuple:
         """Returns (left, top, right, bottom) of the window in screen pixels."""
-        import ctypes
-        class RECT(ctypes.Structure):
-            _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long),
-                        ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
-        rect = RECT()
+        from ctypes import wintypes
+        rect = wintypes.RECT()
         self.user32.GetWindowRect(hwnd, ctypes.byref(rect))
         return (rect.left, rect.top, rect.right, rect.bottom)
 
     def move_window(self, hwnd: int, x: int, y: int, w: int, h: int) -> None:
-        """Moves and resizes a window via MoveWindow Win32 call."""
+        """Moves a window via SetWindowPos without triggering layout resizing."""
         SWP_NOSIZE = 0x0001
         SWP_NOZORDER = 0x0004
         SWP_NOACTIVATE = 0x0010
         self.user32.SetWindowPos(hwnd, 0, int(x), int(y), int(w), int(h),
-                                 SWP_NOZORDER | SWP_NOACTIVATE)
+                                 SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)
 
     def is_window_maximized(self, hwnd: int) -> bool:
         """Returns True if the target window is currently maximized."""

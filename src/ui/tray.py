@@ -143,10 +143,13 @@ class AeroTouchTrayDaemon:
         win32gui.AppendMenu(menu, win32con.MF_SEPARATOR, 0, "")
         win32gui.AppendMenu(menu, win32con.MF_STRING, self.ID_EXIT, "Exit AeroTouch")
 
-        pos = win32gui.GetCursorPos()
-        win32gui.SetForegroundWindow(self._hwnd)
-        win32gui.TrackPopupMenu(menu, win32con.TPM_RIGHTALIGN, pos[0], pos[1], 0, self._hwnd, None)
-        win32gui.PostMessage(self._hwnd, win32con.WM_NULL, 0, 0)
+        try:
+            pos = win32gui.GetCursorPos()
+            win32gui.SetForegroundWindow(self._hwnd)
+            win32gui.TrackPopupMenu(menu, win32con.TPM_RIGHTALIGN, pos[0], pos[1], 0, self._hwnd, None)
+            win32gui.PostMessage(self._hwnd, win32con.WM_NULL, 0, 0)
+        finally:
+            win32gui.DestroyMenu(menu)
 
     def _wnd_proc(self, hwnd, msg, wparam, lparam):
         """Win32 window message processor."""

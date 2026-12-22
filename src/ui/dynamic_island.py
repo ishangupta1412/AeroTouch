@@ -247,6 +247,8 @@ class DynamicIslandOverlay:
                 return 210.0, 38.0, "RIGHT_CLICK", "RIGHT CLICK", "Context"
             elif "VOLUME_SCALAR" in self.last_action:
                 return 260.0, 42.0, "VOLUME", "VOLUME", f"{int(self.volume_level * 100)}%"
+            elif "WINDOW_DRAG_END" in self.last_action:
+                return 210.0, 38.0, "DRAG_END", "WINDOW DRAG", "Released"
             elif "WINDOW_DRAG" in self.last_action:
                 return 230.0, 38.0, "DRAG", "WINDOW DRAG", "Active"
             elif "WINDOW_SNAP" in self.last_action:
@@ -390,30 +392,32 @@ class DynamicIslandOverlay:
             self.canvas.create_text(pill_x + current_w - 20, mid_y, text=subline, anchor="center",
                                     fill=ACCENT_CYAN, font=("Segoe UI", 8, "bold"))
 
-        elif mode_type == "CLICK":
-            # Left Click Pulse
+        elif mode_type in ("CLICK", "RIGHT_CLICK"):
             dot_x = pill_x + 18
             pulse_r = 4.0 + math.sin(self.anim_phase * 2) * 1.0
+            dot_col = ACCENT_CYAN if mode_type == "RIGHT_CLICK" else ACCENT_EMERALD
             self.canvas.create_oval(dot_x - pulse_r, mid_y - pulse_r, dot_x + pulse_r, mid_y + pulse_r,
-                                    fill=ACCENT_EMERALD, outline="")
+                                    fill=dot_col, outline="")
             self.canvas.create_text(pill_x + 32, mid_y, text=headline, anchor="w",
                                     fill=TEXT_PRIMARY, font=("Segoe UI", 8, "bold"))
-            self.canvas.create_text(pill_x + 130, mid_y, text="Confirmed", anchor="w",
-                                    fill=ACCENT_EMERALD, font=("Segoe UI", 8))
+            self.canvas.create_text(pill_x + current_w - 14, mid_y, text=subline, anchor="e",
+                                    fill=dot_col, font=("Segoe UI", 8))
 
-        elif mode_type == "DRAG":
+        elif mode_type in ("DRAG", "DRAG_END"):
             self.canvas.create_text(pill_x + 18, mid_y, text="⇱", anchor="center", font=("Segoe UI", 10), fill=ACCENT_AMBER)
             self.canvas.create_text(pill_x + 34, mid_y, text=headline, anchor="w",
                                     fill=ACCENT_AMBER, font=("Segoe UI", 8, "bold"))
-            self.canvas.create_text(pill_x + 160, mid_y, text="Moving", anchor="w",
+            self.canvas.create_text(pill_x + current_w - 14, mid_y, text=subline, anchor="e",
                                     fill=TEXT_SECONDARY, font=("Segoe UI", 8))
 
-        elif mode_type == "SNAP":
-            self.canvas.create_text(pill_x + 18, mid_y, text="⊞", anchor="center", font=("Segoe UI", 9), fill=ACCENT_INDIGO)
+        elif mode_type in ("SCROLL", "DESKTOP", "SNAP"):
+            glyph = "⇅" if mode_type == "SCROLL" else ("⇄" if mode_type == "DESKTOP" else "⊞")
+            col = ACCENT_CYAN if mode_type == "SCROLL" else ACCENT_INDIGO
+            self.canvas.create_text(pill_x + 18, mid_y, text=glyph, anchor="center", font=("Segoe UI", 9), fill=col)
             self.canvas.create_text(pill_x + 34, mid_y, text=headline, anchor="w",
                                     fill=TEXT_PRIMARY, font=("Segoe UI", 8, "bold"))
-            self.canvas.create_text(pill_x + 145, mid_y, text=subline, anchor="w",
-                                    fill=ACCENT_INDIGO, font=("Segoe UI", 8))
+            self.canvas.create_text(pill_x + current_w - 14, mid_y, text=subline, anchor="e",
+                                    fill=col, font=("Segoe UI", 8))
 
         else:
             # Compact Idle State: Glowing Breathing Core + Micro Pill Badge

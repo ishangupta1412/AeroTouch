@@ -92,6 +92,8 @@ class TestBimanualEngine(unittest.TestCase):
         )
         fist_hand.points[0] = (0.5, 0.8, 0.0)
         fist_hand.points[9] = (0.5, 0.5, 0.0)
+        # Frame 1 -> pending, Frame 2 -> confirmed WINDOW_SNAP
+        self.engine.evaluate_left_modifier(fist_hand)
         mode = self.engine.evaluate_left_modifier(fist_hand)
         self.assertEqual(mode, HandMode.WINDOW_SNAP)
 
@@ -207,6 +209,7 @@ class TestBimanualEngine(unittest.TestCase):
         hand = HandLandmarks(points=points, handedness="Left")
 
         self.assertFalse(GestureMath.is_fist(hand))
+        self.engine.evaluate_left_modifier(hand)
         mode = self.engine.evaluate_left_modifier(hand)
         self.assertEqual(mode, HandMode.POINTER_NAV)
 

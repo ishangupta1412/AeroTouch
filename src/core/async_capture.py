@@ -1,7 +1,7 @@
 """
 AeroTouch Lock-Free Latest-Frame Async Camera Capture
-Decouples blocking USB DirectShow cap.read() from the inference and 120Hz cursor pipeline.
-Always retains only the freshest frame (drops stale buffered frames) to minimize motion-to-photon latency.
+Decouples blocking USB DirectShow cap.read() from the inference pipeline.
+Uses threading.Condition (zero busy-wait polling) and retains only the freshest frame.
 """
 
 import threading
@@ -15,12 +15,13 @@ import numpy as np
 class AsyncCameraCapture:
     """
     Producer thread wrapper around cv2.VideoCapture.
-    Exposes non-blocking read_latest() returning (frame, frame_id, timestamp).
+    Exposes Condition-signaled read_latest() returning (ok, frame, timestamp).
     """
 
     def __init__(self, cap: cv2.VideoCapture):
         self.cap = cap
         self._lock = threading.Lock()
+        self._cond = threading.Condition(self._lock)
         self._latest_frame: Optional[np.ndarray] = None
         self._latest_ts: float = 0.0
         self._frame_id: int = 0
@@ -55,28 +56,33 @@ class AsyncCameraCapture:
                 continue
 
             now = time.perf_counter()
-            with self._lock:
+            with self._cond:
                 self._latest_frame = frame
                 self._latest_ts = now
                 self._frame_id += 1
+                self._cond.notify_all()
 
     def read_latest(self, timeout: float = 0.05) -> Tuple[bool, Optional[np.ndarray], float]:
         """
-        Returns (True, frame, timestamp) if a new frame is available, else waits briefly up to timeout.
+        Returns (True, frame, timestamp) if a new frame is available, else waits cleanly
+        on a threading.Condition up to `timeout` seconds.
         """
         deadline = time.perf_counter() + timeout
-        while self._running:
-            with self._lock:
+        with self._cond:
+            while self._running:
                 if self._frame_id > self._last_consumed_id and self._latest_frame is not None:
                     self._last_consumed_id = self._frame_id
                     return True, self._latest_frame, self._latest_ts
-            if time.perf_counter() >= deadline:
-                break
-            time.sleep(0.001)
+                remaining = deadline - time.perf_counter()
+                if remaining <= 0.0:
+                    break
+                self._cond.wait(timeout=remaining)
         return False, None, 0.0
 
     def stop(self) -> None:
-        self._running = False
+        with self._cond:
+            self._running = False
+            self._cond.notify_all()
         if self._thread and self._thread.is_alive():
             try:
                 self._thread.join(timeout=0.5)

@@ -123,20 +123,24 @@ class SpatialOrchestrator:
         self._uia_running = True
 
         def _uia_loop():
-            last_probed: Optional[Tuple[int, int]] = None
-            while self._uia_running:
-                with self._uia_lock:
-                    pt = self._uia_target_point
-                if pt is not None and pt != last_probed:
-                    last_probed = pt
-                    try:
-                        elem = self.live_inspector.get_element_rect_at_point(pt[0], pt[1])
-                        if elem:
-                            target_id, el_l, el_t, el_r, el_b = elem
-                            self.magnetism.register_target(target_id, el_l, el_t, el_r, el_b)
-                    except Exception:
-                        pass
-                time.sleep(0.040)
+            self.live_inspector.init_com_mta()
+            try:
+                last_probed: Optional[Tuple[int, int]] = None
+                while self._uia_running:
+                    with self._uia_lock:
+                        pt = self._uia_target_point
+                    if pt is not None and pt != last_probed:
+                        last_probed = pt
+                        try:
+                            elem = self.live_inspector.get_element_rect_at_point(pt[0], pt[1])
+                            if elem:
+                                target_id, el_l, el_t, el_r, el_b = elem
+                                self.magnetism.register_target(target_id, el_l, el_t, el_r, el_b)
+                        except Exception:
+                            pass
+                    time.sleep(0.040)
+            finally:
+                self.live_inspector.uninit_com()
 
         self._uia_thread = threading.Thread(target=_uia_loop, daemon=True, name="AeroTouchUIAWorker")
         self._uia_thread.start()
@@ -174,8 +178,12 @@ class SpatialOrchestrator:
         if self.dragger.is_dragging:
             self.dragger.end_drag()
 
+        saved_cx, saved_cy = self.ballistics.cursor_x, self.ballistics.cursor_y
         self.filter.reset()
         self.ballistics.reset()
+        if self.engagement_engine.current_paradigm == TrackingParadigm.RELATIVE_CLUTCHED:
+            self.ballistics.cursor_x = saved_cx
+            self.ballistics.cursor_y = saved_cy
         self.scroll_ctrl.reset()
         self.swipe_detector.reset()
         self.zoom_ctrl.reset()
@@ -404,11 +412,13 @@ class SpatialOrchestrator:
             norm_y = action_state["cursor_y"]
 
             # Relative Desk/Lap Trackpad Mode (delta wrist/finger clutching)
-            if self.engagement_engine.current_paradigm == TrackingParadigm.RELATIVE_CLUTCHED:
+            is_relative = (self.engagement_engine.current_paradigm == TrackingParadigm.RELATIVE_CLUTCHED)
+            if is_relative:
                 dx_rel, dy_rel = self.engagement_engine.compute_relative_delta(right_hand)
                 sens = active_preset.pointer_sensitivity
-                norm_x = max(0.0, min(1.0, self.ballistics.cursor_x + dx_rel * sens))
-                norm_y = max(0.0, min(1.0, self.ballistics.cursor_y + dy_rel * sens))
+                self.ballistics.cursor_x = max(0.0, min(1.0, self.ballistics.cursor_x + dx_rel * sens))
+                self.ballistics.cursor_y = max(0.0, min(1.0, self.ballistics.cursor_y + dy_rel * sens))
+                norm_x, norm_y = self.ballistics.cursor_x, self.ballistics.cursor_y
 
             # Optional Gaze + Hand Hybrid Coarse Assist ("Look + Pinch")
             if self.gaze_tracker.available:
@@ -417,8 +427,8 @@ class SpatialOrchestrator:
             # Stage 1: Adaptive 1-Euro Filter + Deadband Noise Gate
             smooth_x, smooth_y = self.filter.filter(norm_x, norm_y, timestamp=timestamp)
 
-            # Stage 2: Velocity-Dependent CD Gain Ballistics (bypassed during pre-pinch freeze/tap)
-            if (action_state.get("approaching_pinch") or action_state.get("is_pinching")) and not action_state.get("is_pinch_holding"):
+            # Stage 2: Velocity-Dependent CD Gain Ballistics (bypassed during pre-pinch freeze/tap or relative mode)
+            if is_relative or ((action_state.get("approaching_pinch") or action_state.get("is_pinching")) and not action_state.get("is_pinch_holding")):
                 accel_x, accel_y = smooth_x, smooth_y
             else:
                 accel_x, accel_y = self.ballistics.apply(smooth_x, smooth_y, timestamp=timestamp)
@@ -451,36 +461,27 @@ class SpatialOrchestrator:
                 scaled = int(round(scroll_steps * active_preset.scroll_multiplier))
                 scroll_steps = scaled if scaled != 0 else scroll_steps
 
-            if is_scroll:
-                if scroll_steps != 0:
-                    self.kernel.scroll(scroll_steps)
-                    self.haptics.trigger(HapticCue.SCROLL_RATCHET)
-                    result_summary["action_executed"] = f"TWO_FINGER_SCROLL_{scroll_steps}"
-            else:
-                if scroll_steps != 0:
-                    self.kernel.scroll(scroll_steps)
-                    self.haptics.trigger(HapticCue.SCROLL_RATCHET)
-                    result_summary["action_executed"] = f"KINETIC_SCROLL_{scroll_steps}"
-
-                # Move cursor when not actively two-finger scrolling
-                self.kernel.move_cursor(screen_x, screen_y)
-
-            # AirCanvas Real-Time Inking & Laser Reticle
-            if self.air_canvas:
-                is_draw_down = action_state.get("is_pinching", False)
-                self.air_canvas.update_cursor(screen_x, screen_y, is_drawing_down=is_draw_down)
-
-            # Bimanual Spatial Zoom (Ctrl + Wheel)
-            if left_hand is not None and not action_state.get("is_pinching"):
+            # Bimanual Spatial Zoom (Ctrl + Wheel) — requires POINTER_NAV + both hands pinched
+            zoom_active_now = False
+            if left_hand is not None and left_mode == HandMode.POINTER_NAV and not is_scroll and not action_state.get("is_fist"):
                 zoom_steps = self.zoom_ctrl.update(right_hand, left_hand, timestamp=timestamp)
+                zoom_active_now = self.zoom_ctrl.is_active
                 if zoom_steps != 0:
                     self.kernel.zoom(zoom_steps)
                     result_summary["action_executed"] = f"BIMANUAL_ZOOM_{zoom_steps}"
             else:
                 self.zoom_ctrl.reset()
 
-            # 3-Finger Fluid Desktop & Mission Control Swipes (only when not pinching/fist/scrolling)
-            if not is_scroll and not action_state.get("is_fist") and not action_state.get("is_pinching"):
+            # 3-Finger Fluid Desktop & Mission Control Swipes (only when in POINTER_NAV and not pinching/fist/scrolling)
+            is_three_finger_pose = GestureMath.is_three_fingers(right_hand)
+            if (
+                left_mode == HandMode.POINTER_NAV
+                and not is_scroll
+                and not action_state.get("is_fist")
+                and not action_state.get("is_pinching")
+                and not action_state.get("approaching_pinch")
+                and not zoom_active_now
+            ):
                 swipe = self.swipe_detector.update(right_hand, timestamp=timestamp)
                 if swipe:
                     if swipe == "SWIPE_UP":
@@ -497,6 +498,27 @@ class SpatialOrchestrator:
                         result_summary["action_executed"] = "DESKTOP_NEXT"
             else:
                 self.swipe_detector.reset()
+
+            if is_scroll:
+                if scroll_steps != 0:
+                    self.kernel.scroll(scroll_steps)
+                    self.haptics.trigger(HapticCue.SCROLL_RATCHET)
+                    result_summary["action_executed"] = f"TWO_FINGER_SCROLL_{scroll_steps}"
+            else:
+                if scroll_steps != 0:
+                    self.kernel.scroll(scroll_steps)
+                    self.haptics.trigger(HapticCue.SCROLL_RATCHET)
+                    result_summary["action_executed"] = f"KINETIC_SCROLL_{scroll_steps}"
+
+                # Move cursor only during normal pointing (not during 3-finger swipe, volume slider, or bimanual zoom)
+                if not is_three_finger_pose and left_mode != HandMode.MEDIA_CONTROL and not zoom_active_now:
+                    self.kernel.move_cursor(screen_x, screen_y)
+
+            # AirCanvas Real-Time Inking & Laser Reticle
+            is_air_drawing = bool(self.air_canvas and getattr(self.air_canvas, "drawing_enabled", False))
+            if self.air_canvas:
+                is_draw_down = action_state.get("is_pinching", False)
+                self.air_canvas.update_cursor(screen_x, screen_y, is_drawing_down=is_draw_down)
 
             # Continuous Media Scalar Control (Volume)
             if left_mode == HandMode.MEDIA_CONTROL:
@@ -545,7 +567,7 @@ class SpatialOrchestrator:
                 elif left_mode == HandMode.DESKTOP_SWITCH:
                     self.kernel.hotkey(VirtualKey.VK_LWIN, VirtualKey.VK_CONTROL, VirtualKey.VK_RIGHT)
                     result_summary["action_executed"] = "DESKTOP_NEXT"
-                elif left_mode == HandMode.MEDIA_CONTROL:
+                elif left_mode == HandMode.MEDIA_CONTROL or zoom_active_now or is_air_drawing:
                     pass
                 else:
                     # Seamless physical mouse semantics: press down on confirm, release on unpinch
@@ -554,14 +576,14 @@ class SpatialOrchestrator:
                     self.kernel.mouse_down(left=True)
                     result_summary["action_executed"] = "MOUSE_LEFT_CLICK"
 
-            elif action_state["right_click_event"] == "RIGHT_CLICK":
+            elif action_state["right_click_event"] == "RIGHT_CLICK" and left_mode == HandMode.POINTER_NAV and not zoom_active_now and not is_air_drawing:
                 self.haptics.trigger(HapticCue.MECHANICAL_CLICK)
                 self.kernel.click(left=False)
                 result_summary["action_executed"] = "MOUSE_RIGHT_CLICK"
 
             # Pinch-and-Hold Drag-and-Drop / Text Selection (strict down/up symmetry)
             pinch_hold_ev = action_state.get("pinch_hold_event")
-            if pinch_hold_ev == "PINCH_DOWN" and left_mode == HandMode.POINTER_NAV:
+            if pinch_hold_ev == "PINCH_DOWN" and left_mode == HandMode.POINTER_NAV and not zoom_active_now and not is_air_drawing:
                 if not self._pinch_mouse_is_down:
                     self._pinch_mouse_is_down = True
                     self.kernel.mouse_down(left=True)

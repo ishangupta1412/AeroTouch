@@ -33,18 +33,13 @@ class BimanualZoomController:
     @staticmethod
     def _is_zoom_pose(hand: HandLandmarks) -> bool:
         """
-        True when hand is either pinching (Thumb + Index close)
-        or index pointing forward with other fingers curled.
+        True ONLY when hand is actively pinching (Thumb + Index close) and not a closed fist.
+        Prevents accidental zoom when pointing normally or holding Left Fist.
         """
+        if GestureMath.is_fist(hand):
+            return False
         norm_pinch = GestureMath.normalized_pinch_distance(hand, finger_idx=8)
-        if norm_pinch < 0.38:
-            return True
-        # Index extended, other fingers curled
-        index_ext = GestureMath.is_finger_extended(hand, 8, 6)
-        middle_ext = GestureMath.is_finger_extended(hand, 12, 10)
-        ring_ext = GestureMath.is_finger_extended(hand, 16, 14)
-        pinky_ext = GestureMath.is_finger_extended(hand, 20, 18)
-        return index_ext and not middle_ext and not ring_ext and not pinky_ext
+        return norm_pinch < 0.36
 
     def update(
         self,

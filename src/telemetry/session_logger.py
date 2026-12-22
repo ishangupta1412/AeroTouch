@@ -61,7 +61,7 @@ class SessionTelemetryLogger:
                 entry["fist_event"] = action_state["fist_event"]
             entry["cursor_x"] = round(action_state.get("cursor_x", 0), 5)
             entry["cursor_y"] = round(action_state.get("cursor_y", 0), 5)
-            if 0.36 <= pd <= 0.45 and not action_state.get("is_pinching", False):
+            if 0.30 <= pd <= 0.39 and not action_state.get("is_pinching", False):
                 self.near_miss_pinches += 1
 
         if cursor_pos:

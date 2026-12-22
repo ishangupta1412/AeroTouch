@@ -56,12 +56,12 @@ class AeroTouchConfig:
     friction_decay: float = 0.85
 
     # [gestures]
-    pinch_threshold: float = 0.36
-    middle_pinch_threshold: float = 0.414
-    release_threshold: float = 0.46
+    pinch_threshold: float = 0.30
+    middle_pinch_threshold: float = 0.35
+    release_threshold: float = 0.39
     debounce_seconds: float = 0.15
     confirm_frames: int = 2
-    fist_curl_ratio: float = 0.82
+    fist_curl_ratio: float = 0.80
     shaka_frames: int = 35
 
     # [hardware]

@@ -351,14 +351,14 @@ class BimanualEngine:
 
     def __init__(
         self,
-        pinch_threshold: float = 0.36,
+        pinch_threshold: float = 0.30,
         middle_pinch_threshold: Optional[float] = None,
-        release_threshold: float = 0.46,
+        release_threshold: float = 0.39,
         debounce_seconds: float = 0.15,
         confirm_frames: int = 2,
-        pre_pinch_threshold: float = 0.50,
+        pre_pinch_threshold: Optional[float] = None,
         hold_threshold_seconds: float = 0.24,
-        fist_curl_ratio: float = 0.82,
+        fist_curl_ratio: float = 0.80,
     ):
         self.pinch_threshold = pinch_threshold
         self.middle_pinch_threshold = (
@@ -369,7 +369,11 @@ class BimanualEngine:
         self.release_threshold = release_threshold
         self.debounce_seconds = debounce_seconds
         self.confirm_frames = confirm_frames
-        self.pre_pinch_threshold = pre_pinch_threshold
+        self.pre_pinch_threshold = (
+            pre_pinch_threshold
+            if pre_pinch_threshold is not None
+            else round(pinch_threshold + 0.08, 4)
+        )
         self.hold_threshold_seconds = hold_threshold_seconds
         self.fist_curl_ratio = fist_curl_ratio
 
@@ -532,8 +536,8 @@ class BimanualEngine:
         # Pinch-Drift Stabilization (120ms Heisenberg Rollback Buffer + Pre-Pinch Freeze)
         closing_pinch = (
             self._prev_norm_pinch is not None
-            and norm_pinch < (self._prev_norm_pinch - 0.025)
-            and norm_pinch < 0.65
+            and norm_pinch < (self._prev_norm_pinch - 0.03)
+            and norm_pinch < (self.pre_pinch_threshold + 0.06)
         )
         self._prev_norm_pinch = norm_pinch
 

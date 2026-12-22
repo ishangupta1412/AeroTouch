@@ -73,7 +73,10 @@ class PersonalCalibrationWizard:
         return min(1.0, (idx + (cur / self.samples_per_stage)) / 4.0)
 
     def feed_frame(self, right_hand: Optional[HandLandmarks]) -> CalibrationStage:
-        """Consumes one right-hand landmark frame for the current calibration stage."""
+        """
+        Consumes one right-hand landmark frame for the current calibration stage.
+        Pose-gated: never records open-hand frames during pinch/fist stages!
+        """
         if right_hand is None or self.stage == CalibrationStage.COMPLETE:
             return self.stage
 
@@ -81,20 +84,23 @@ class PersonalCalibrationWizard:
         d_right = GestureMath.normalized_pinch_distance(right_hand, finger_idx=12)
 
         if self.stage == CalibrationStage.OPEN_HAND:
-            self._open_left.append(d_left)
-            self._open_right.append(d_right)
-            if len(self._open_left) >= self.samples_per_stage:
-                self.stage = CalibrationStage.LEFT_PINCH
+            if d_left > 0.35 and d_right > 0.35:
+                self._open_left.append(d_left)
+                self._open_right.append(d_right)
+                if len(self._open_left) >= self.samples_per_stage:
+                    self.stage = CalibrationStage.LEFT_PINCH
 
         elif self.stage == CalibrationStage.LEFT_PINCH:
-            self._left_pinch.append(d_left)
-            if len(self._left_pinch) >= self.samples_per_stage:
-                self.stage = CalibrationStage.RIGHT_PINCH
+            if d_left < 0.38:
+                self._left_pinch.append(d_left)
+                if len(self._left_pinch) >= self.samples_per_stage:
+                    self.stage = CalibrationStage.RIGHT_PINCH
 
         elif self.stage == CalibrationStage.RIGHT_PINCH:
-            self._right_pinch.append(d_right)
-            if len(self._right_pinch) >= self.samples_per_stage:
-                self.stage = CalibrationStage.CLOSED_FIST
+            if d_right < 0.44 and d_right < d_left:
+                self._right_pinch.append(d_right)
+                if len(self._right_pinch) >= self.samples_per_stage:
+                    self.stage = CalibrationStage.CLOSED_FIST
 
         elif self.stage == CalibrationStage.CLOSED_FIST:
             ratios = []
@@ -102,24 +108,25 @@ class PersonalCalibrationWizard:
                 d_tip = GestureMath.euclidean_dist(right_hand.wrist, right_hand.points[tip])
                 d_pip = max(GestureMath.euclidean_dist(right_hand.wrist, right_hand.points[pip]), 1e-4)
                 ratios.append(d_tip / d_pip)
-            self._fist_ratios.append(max(ratios))
-            if len(self._fist_ratios) >= self.samples_per_stage:
-                self.stage = CalibrationStage.COMPLETE
+            max_ratio = max(ratios)
+            if max_ratio < 0.88:
+                self._fist_ratios.append(max_ratio)
+                if len(self._fist_ratios) >= self.samples_per_stage:
+                    self.stage = CalibrationStage.COMPLETE
 
         return self.stage
 
     def compute_parameters(self) -> Dict[str, Any]:
-        """Computes clamped personalized thresholds from the collected pose samples."""
+        """Computes safely bounded personalized thresholds from the collected pose samples."""
         open_l = statistics.median(self._open_left) if self._open_left else 0.75
         pinch_l = statistics.median(self._left_pinch) if self._left_pinch else 0.16
         pinch_r = statistics.median(self._right_pinch) if self._right_pinch else 0.20
         fist_r = statistics.median(self._fist_ratios) if self._fist_ratios else 0.72
 
-        # Midpoint biased toward closed pinch for crisp activation + wide hysteresis
-        pinch_thr = _clamp_param("pinch_threshold", round(pinch_l + 0.30 * max(0.05, open_l - pinch_l), 4))
-        mid_thr = _clamp_param("middle_pinch_threshold", round(max(pinch_thr * 1.12, pinch_r + 0.16), 4))
-        rel_thr = _clamp_param("release_threshold", round(max(pinch_thr + 0.10, mid_thr + 0.05), 4))
-        fist_curl = _clamp_param("fist_curl_ratio", round(fist_r + 0.10, 4))
+        pinch_thr = min(0.35, _clamp_param("pinch_threshold", round(pinch_l + 0.25 * max(0.05, open_l - pinch_l), 4)))
+        mid_thr = min(0.41, _clamp_param("middle_pinch_threshold", round(max(pinch_thr * 1.15, pinch_r + 0.12), 4)))
+        rel_thr = min(0.44, _clamp_param("release_threshold", round(max(pinch_thr + 0.09, mid_thr + 0.03), 4)))
+        fist_curl = min(0.84, _clamp_param("fist_curl_ratio", round(fist_r + 0.08, 4)))
 
         return {
             "pinch_threshold": pinch_thr,

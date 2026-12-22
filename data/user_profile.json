@@ -1,11 +1,13 @@
 {
-  "pinch_threshold": 0.36,
-  "release_threshold": 0.46,
+  "pinch_threshold": 0.30,
+  "middle_pinch_threshold": 0.35,
+  "release_threshold": 0.39,
   "debounce_seconds": 0.15,
   "confirm_frames": 2,
+  "fist_curl_ratio": 0.80,
   "deadband": 0.002,
   "min_cutoff": 0.05,
   "beta": 1.8,
-  "sessions_analyzed": 4,
-  "last_updated": "2026-11-25 00:10:00"
+  "sessions_analyzed": 5,
+  "last_updated": "2026-12-22 21:42:00"
 }

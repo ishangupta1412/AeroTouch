@@ -114,9 +114,8 @@ class Win32KernelBridge:
         self.user32.mouse_event(flags, 0, 0, 0, 0)
 
     def click(self, left: bool = True) -> None:
-        """Atomic click event with 15ms dwell time for OS event loop processing."""
+        """Non-blocking atomic click event queued directly into the Win32 input stream."""
         self.mouse_down(left)
-        time.sleep(0.015)
         self.mouse_up(left)
 
     def scroll(self, steps: int) -> None:

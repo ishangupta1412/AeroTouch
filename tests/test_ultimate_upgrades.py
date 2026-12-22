@@ -74,8 +74,8 @@ class TestUltimateUpgrades(unittest.TestCase):
         pts[8] = (0.5, 0.2, 0.0)
         rh = HandLandmarks(pts, "Right")
         res = orch.process_spatial_frame(rh, None, timestamp=1.0)
-        self.assertIn("ml_gesture", res)
-        self.assertIn("ml_confidence", res)
+        self.assertIsNotNone(res["cursor_pos"])
+        self.assertIn("app_preset", res)
 
     def test_gaze_hybrid_coarse_blend(self):
         gaze = GazeHybridTracker(enabled=False)

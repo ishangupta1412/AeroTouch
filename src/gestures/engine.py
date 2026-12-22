@@ -4,21 +4,17 @@ Scale-invariant 3D vector geometry with Multi-Frame Temporal Confirmation.
 Eliminates random false-positive clicks and stabilizes spatial interaction.
 """
 
+from collections import deque
 import math
 import time
 from enum import Enum, auto
-from typing import Tuple, List, Optional, Dict
+from typing import Deque, Tuple, List, Optional, Dict
 
 class HandMode(Enum):
     POINTER_NAV = auto()     # Standard cursor movement & navigation
     WINDOW_SNAP = auto()     # Left fist held: snap active window to left/right
     MEDIA_CONTROL = auto()   # Left two-finger peace: volume & media adjustment
     DESKTOP_SWITCH = auto()  # Left three-finger open: virtual desktop flipping
-
-
-class FistState(Enum):
-    OPEN = auto()     # Hand is open — no drag
-    CLOSED = auto()   # Fist detected — drag active
 
 
 class HandLandmarks:
@@ -68,20 +64,127 @@ class GestureMath:
         scale = cls.euclidean_dist(hand.wrist, hand.points[9])
         return max(scale, 0.01)
 
+    @staticmethod
+    def _segment_distance_z_weighted(
+        a1: Tuple[float, float, ...],
+        a2: Tuple[float, float, ...],
+        b1: Tuple[float, float, ...],
+        b2: Tuple[float, float, ...],
+        z_weight: float = 0.25,
+    ) -> float:
+        """Minimum distance between 3D line segments (a1->a2) and (b1->b2) with damped Z."""
+        def _pt(p: Tuple[float, float, ...]) -> Tuple[float, float, float]:
+            return (p[0], p[1], (p[2] * z_weight) if len(p) > 2 else 0.0)
+
+        p1, q1 = _pt(a1), _pt(a2)
+        p2, q2 = _pt(b1), _pt(b2)
+        d1 = (q1[0] - p1[0], q1[1] - p1[1], q1[2] - p1[2])
+        d2 = (q2[0] - p2[0], q2[1] - p2[1], q2[2] - p2[2])
+        r = (p1[0] - p2[0], p1[1] - p2[1], p1[2] - p2[2])
+
+        a = d1[0] * d1[0] + d1[1] * d1[1] + d1[2] * d1[2]
+        e = d2[0] * d2[0] + d2[1] * d2[1] + d2[2] * d2[2]
+        f = d2[0] * r[0] + d2[1] * r[1] + d2[2] * r[2]
+
+        if a <= 1e-10 and e <= 1e-10:
+            return math.sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2])
+        if a <= 1e-10:
+            s = 0.0
+            t = max(0.0, min(1.0, f / e))
+        else:
+            c = d1[0] * r[0] + d1[1] * r[1] + d1[2] * r[2]
+            if e <= 1e-10:
+                t = 0.0
+                s = max(0.0, min(1.0, -c / a))
+            else:
+                b = d1[0] * d2[0] + d1[1] * d2[1] + d1[2] * d2[2]
+                denom = a * e - b * b
+                s = max(0.0, min(1.0, (b * f - c * e) / denom)) if abs(denom) > 1e-10 else 0.0
+                t = (b * s + f) / e
+                if t < 0.0:
+                    t = 0.0
+                    s = max(0.0, min(1.0, -c / a))
+                elif t > 1.0:
+                    t = 1.0
+                    s = max(0.0, min(1.0, (b - c) / a))
+
+        cx = (p1[0] + s * d1[0]) - (p2[0] + t * d2[0])
+        cy = (p1[1] + s * d1[1]) - (p2[1] + t * d2[1])
+        cz = (p1[2] + s * d1[2]) - (p2[2] + t * d2[2])
+        return math.sqrt(cx * cx + cy * cy + cz * cz)
+
+    @staticmethod
+    def joint_angle_deg(
+        a: Tuple[float, float, ...],
+        b: Tuple[float, float, ...],
+        c: Tuple[float, float, ...],
+    ) -> float:
+        """Computes 3D joint flexion angle (in degrees) at vertex `b` formed by `a-b-c`."""
+        v1 = (a[0] - b[0], a[1] - b[1], (a[2] - b[2]) if len(a) > 2 and len(b) > 2 else 0.0)
+        v2 = (c[0] - b[0], c[1] - b[1], (c[2] - b[2]) if len(c) > 2 and len(b) > 2 else 0.0)
+        n1 = math.sqrt(v1[0] * v1[0] + v1[1] * v1[1] + v1[2] * v1[2])
+        n2 = math.sqrt(v2[0] * v2[0] + v2[1] * v2[1] + v2[2] * v2[2])
+        if n1 < 1e-6 or n2 < 1e-6:
+            return 180.0
+        cos_theta = max(-1.0, min(1.0, (v1[0] * v2[0] + v1[1] * v2[1] + v1[2] * v2[2]) / (n1 * n2)))
+        return math.degrees(math.acos(cos_theta))
+
+    @classmethod
+    def palm_local_frame(
+        cls, hand: HandLandmarks
+    ) -> Tuple[Tuple[float, float, float], Tuple[float, float, float], Tuple[float, float, float], Tuple[float, float, float]]:
+        """
+        Constructs an orthonormal palm-local coordinate frame (origin, x_hat, y_hat, z_hat)
+        from Wrist (0), Index MCP (5), and Pinky MCP (17) for 3D orientation invariance.
+        """
+        p0 = hand.points[0]
+        p5 = hand.points[5]
+        p17 = hand.points[17]
+        v1 = (p5[0] - p0[0], p5[1] - p0[1], p5[2] - p0[2])
+        v2 = (p17[0] - p0[0], p17[1] - p0[1], p17[2] - p0[2])
+
+        def _norm(v: Tuple[float, float, float], fallback: Tuple[float, float, float]) -> Tuple[float, float, float]:
+            n = math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+            return (v[0] / n, v[1] / n, v[2] / n) if n > 1e-6 else fallback
+
+        def _cross(a: Tuple[float, float, float], b: Tuple[float, float, float]) -> Tuple[float, float, float]:
+            return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+        z_raw = _cross(v1, v2)
+        if hand.handedness == "Left":
+            z_raw = (-z_raw[0], -z_raw[1], -z_raw[2])
+        z_hat = _norm(z_raw, (0.0, 0.0, -1.0))
+        y_hat = _norm(v1, (0.0, -1.0, 0.0))
+        x_hat = _norm(_cross(y_hat, z_hat), (1.0, 0.0, 0.0))
+        y_hat = _norm(_cross(z_hat, x_hat), (0.0, -1.0, 0.0))
+        return p0, x_hat, y_hat, z_hat
+
     @classmethod
     def normalized_pinch_distance(cls, hand: HandLandmarks, finger_idx: int = 8) -> float:
         """
-        Pinch distance normalized by overall hand scale.
-        Dampens monocular z-axis occlusion noise (0.25x weight) so thumb+index
-        contact never fails to register due to webcam depth estimation spikes.
+        Scale-invariant pinch distance using minimum of tip-to-tip and distal-pad
+        segment-to-segment distance (thumb 3->4 vs finger DIP->TIP) with damped Z.
         """
         p1 = hand.thumb_tip
         p2 = hand.points[finger_idx]
         dx = p1[0] - p2[0]
         dy = p1[1] - p2[1]
         dz = (p1[2] - p2[2]) * 0.25 if len(p1) > 2 and len(p2) > 2 else 0.0
-        raw_dist = math.sqrt(dx * dx + dy * dy + dz * dz)
-        return raw_dist / cls.hand_scale(hand)
+        tip_dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+
+        # Pad-contact segment check when full 21-point chain has anatomical DIP/IP joints
+        scale = cls.hand_scale(hand)
+        if finger_idx in (8, 12, 16, 20) and len(hand.points) >= 21:
+            thumb_ip = hand.points[3]
+            finger_dip = hand.points[finger_idx - 1]
+            d_thumb_seg = cls.euclidean_dist(thumb_ip, p1)
+            d_finger_seg = cls.euclidean_dist(finger_dip, p2)
+            # Only apply segment distance when IP/DIP are anatomically near tips (not collapsed test stubs)
+            if (0.01 < d_thumb_seg < 0.40 * scale) and (0.01 < d_finger_seg < 0.40 * scale):
+                seg_dist = cls._segment_distance_z_weighted(thumb_ip, p1, finger_dip, p2, z_weight=0.25)
+                tip_dist = min(tip_dist, seg_dist)
+
+        return tip_dist / scale
 
     @classmethod
     def is_finger_extended(cls, hand: HandLandmarks, tip_idx: int, pip_idx: int) -> bool:
@@ -111,19 +214,26 @@ class GestureMath:
         return count
 
     @classmethod
-    def is_fist(cls, hand: HandLandmarks) -> bool:
+    def is_fist(cls, hand: HandLandmarks, curl_ratio: float = 0.82) -> bool:
         """
         Returns True ONLY when all 4 fingers (Index, Middle, Ring, Pinky) are deeply curled.
-        A slight finger curl, pointing gesture, or pinch MUST NEVER trigger a fist.
-        In a true fist, all fingertips curl inward so tip is strictly closer to wrist compared to PIP.
+        Combines wrist-distance curl ratio with 3D PIP flexion angle when MCP joints are distinct.
         """
         if cls.count_extended_fingers(hand) > 0:
             return False
-        for tip, pip in [(8, 6), (12, 10), (16, 14), (20, 18)]:
+        for mcp, pip, tip in [(5, 6, 8), (9, 10, 12), (13, 14, 16), (17, 18, 20)]:
             d_tip = cls.euclidean_dist(hand.wrist, hand.points[tip])
             d_pip = cls.euclidean_dist(hand.wrist, hand.points[pip])
-            if d_tip > d_pip * 0.82:
+            if d_tip > d_pip * curl_ratio:
                 return False
+            # 3D flexion angle check when both MCP->PIP and PIP->TIP segments are non-degenerate
+            if (
+                cls.euclidean_dist(hand.points[mcp], hand.points[pip]) > 1e-4
+                and cls.euclidean_dist(hand.points[pip], hand.points[tip]) > 1e-4
+            ):
+                angle = cls.joint_angle_deg(hand.points[mcp], hand.points[pip], hand.points[tip])
+                if angle > 135.0:
+                    return False
         return True
 
     @classmethod
@@ -211,22 +321,6 @@ class GestureMath:
         return True
 
     @classmethod
-    def is_peace(cls, hand: HandLandmarks) -> bool:
-        """
-        Detects Peace / V-sign:
-        Index and Middle extended, Ring and Pinky curled.
-        """
-        if not cls.is_finger_extended(hand, tip_idx=8, pip_idx=6):
-            return False
-        if not cls.is_finger_extended(hand, tip_idx=12, pip_idx=10):
-            return False
-        if cls.is_finger_extended(hand, tip_idx=16, pip_idx=14):
-            return False
-        if cls.is_finger_extended(hand, tip_idx=20, pip_idx=18):
-            return False
-        return True
-
-    @classmethod
     def get_snap_direction(cls, right_hand: HandLandmarks) -> str:
         """
         Determines the 4-way direction of the pinch relative to the middle MCP:
@@ -258,28 +352,39 @@ class BimanualEngine:
     def __init__(
         self,
         pinch_threshold: float = 0.36,
+        middle_pinch_threshold: Optional[float] = None,
         release_threshold: float = 0.46,
         debounce_seconds: float = 0.15,
         confirm_frames: int = 2,
         pre_pinch_threshold: float = 0.50,
         hold_threshold_seconds: float = 0.24,
+        fist_curl_ratio: float = 0.82,
     ):
         self.pinch_threshold = pinch_threshold
+        self.middle_pinch_threshold = (
+            middle_pinch_threshold
+            if middle_pinch_threshold is not None
+            else round(pinch_threshold * 1.15, 4)
+        )
         self.release_threshold = release_threshold
         self.debounce_seconds = debounce_seconds
         self.confirm_frames = confirm_frames
         self.pre_pinch_threshold = pre_pinch_threshold
         self.hold_threshold_seconds = hold_threshold_seconds
+        self.fist_curl_ratio = fist_curl_ratio
 
         self.is_pinching: bool = False
         self.pinch_streak: int = 0
         self.middle_pinch_streak: int = 0
         self.last_click_time: float = 0.0
         self.current_left_mode: HandMode = HandMode.POINTER_NAV
+        self._pending_left_mode: HandMode = HandMode.POINTER_NAV
+        self._left_mode_streak: int = 0
 
-        # Pinch-drift stabilization & pinch-hold drag state
+        # Pinch-drift stabilization (120ms Heisenberg lookback buffer) & pinch-hold drag state
         self._pinch_anchor: Optional[Tuple[float, float]] = None
         self._last_stable_cursor: Optional[Tuple[float, float]] = None
+        self._cursor_history: Deque[Tuple[float, float, float]] = deque(maxlen=12)
         self._prev_norm_pinch: Optional[float] = None
         self._pinch_start_time: float = 0.0
         self._is_pinch_holding: bool = False
@@ -297,7 +402,7 @@ class BimanualEngine:
             self.current_left_mode = HandMode.POINTER_NAV
             return self.current_left_mode
 
-        if GestureMath.is_fist(left_hand):
+        if GestureMath.is_fist(left_hand, curl_ratio=self.fist_curl_ratio):
             self.current_left_mode = HandMode.WINDOW_SNAP
         elif GestureMath.is_peace_sign(left_hand):
             self.current_left_mode = HandMode.MEDIA_CONTROL
@@ -328,13 +433,12 @@ class BimanualEngine:
         pinch_hold_event = None
 
         # Fist Detection State Machine
-        raw_is_fist = GestureMath.is_fist(right_hand)
+        raw_is_fist = GestureMath.is_fist(right_hand, curl_ratio=self.fist_curl_ratio)
 
         # Critical: If the user is actively pinching (Index + Thumb OR Middle + Thumb),
         # it is a click intent — override any false fist trigger so clicking is NEVER blocked!
         # Emit DRAG_END if a fist drag was previously active so the window dragger never leaks state.
-        MIDDLE_PINCH_THRESHOLD = self.pinch_threshold * 1.15  # Middle finger normalises higher anatomically
-        if norm_pinch < self.pinch_threshold or norm_middle_pinch < MIDDLE_PINCH_THRESHOLD:
+        if norm_pinch < self.pinch_threshold or norm_middle_pinch < self.middle_pinch_threshold:
             raw_is_fist = False
             if self.is_fist_active:
                 self.is_fist_active = False
@@ -365,7 +469,7 @@ class BimanualEngine:
             and not self.is_fist_active
         )
         is_middle_candidate = (
-            (norm_middle_pinch < MIDDLE_PINCH_THRESHOLD)
+            (norm_middle_pinch < self.middle_pinch_threshold)
             and (norm_middle_pinch < norm_pinch)
             and not self.is_fist_active
         )
@@ -425,7 +529,7 @@ class BimanualEngine:
                 self._is_pinch_holding = True
                 pinch_hold_event = "PINCH_DOWN"
 
-        # Pinch-Drift Stabilization: lock cursor to pre-pinch position as soon as fingers close
+        # Pinch-Drift Stabilization (120ms Heisenberg Rollback Buffer + Pre-Pinch Freeze)
         closing_pinch = (
             self._prev_norm_pinch is not None
             and norm_pinch < (self._prev_norm_pinch - 0.025)
@@ -439,11 +543,23 @@ class BimanualEngine:
         )
         if (approaching_pinch or self.is_pinching) and not self._is_pinch_holding:
             if self._pinch_anchor is None:
-                self._pinch_anchor = self._last_stable_cursor if self._last_stable_cursor is not None else (raw_x, raw_y)
+                # Roll back ~100-120ms before pinch actuation (Wolf et al. CHI '20 Heisenberg fix)
+                rollback_pos: Optional[Tuple[float, float]] = None
+                for ts_h, hx, hy in self._cursor_history:
+                    if (now - ts_h) <= 0.14:
+                        rollback_pos = (hx, hy)
+                        break
+                if rollback_pos is not None:
+                    self._pinch_anchor = rollback_pos
+                elif self._last_stable_cursor is not None:
+                    self._pinch_anchor = self._last_stable_cursor
+                else:
+                    self._pinch_anchor = (raw_x, raw_y)
             raw_x, raw_y = self._pinch_anchor
         elif not approaching_pinch and not self.is_pinching:
             self._pinch_anchor = None
             self._last_stable_cursor = (raw_x, raw_y)
+            self._cursor_history.append((now, raw_x, raw_y))
 
         # Two-Finger Scroll Detection
         is_scroll = False

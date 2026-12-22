@@ -29,6 +29,7 @@ from typing import Optional
 import cv2
 
 from src.core.orchestrator import SpatialOrchestrator
+from src.core.personal_calibrator import PersonalCalibrationWizard
 from src.core.tracker import DualHandTracker
 from src.telemetry.session_logger import SessionTelemetryLogger
 from src.ui.floating_orb import FloatingOrbOverlay
@@ -60,7 +61,9 @@ def run_aerotouch(
     print("Status: Initializing Precision Spatial Hardware Bridge...")
 
     orchestrator = SpatialOrchestrator()
-    orchestrator.start_hermite_driver(rate_hz=120)
+    orchestrator.start_accessibility_worker()
+    if camera_index == 0 and orchestrator.config.camera_index != 0:
+        camera_index = orchestrator.config.camera_index
     w, h = orchestrator.kernel.get_screen_resolution()
     print(f"Hardware Monitor: {w}x{h} Native Win32 Subsystem Linked")
 
@@ -135,11 +138,10 @@ def run_aerotouch(
 
     if use_tray:
         def _tray_toggle_pause():
-            orchestrator.is_locked = not orchestrator.is_locked
-            return orchestrator.is_locked
+            return orchestrator.request_toggle_lock()
 
         def _tray_recalibrate():
-            orchestrator.recalibrate()
+            orchestrator.request_recalibrate()
 
         def _tray_cortex():
             try:
@@ -191,7 +193,7 @@ def run_aerotouch(
 
     # ── Morphing Cursor Halo Overlay (visionOS Pointer Feedback) ────────
     cursor_halo: Optional[CursorHaloOverlay] = None
-    if use_halo:
+    if use_halo or (not show_preview and "--no-halo" not in sys.argv):
         cursor_halo = CursorHaloOverlay()
         cursor_halo.start()
 
@@ -219,22 +221,23 @@ def run_aerotouch(
     print("  * Left Hand Fist + Right Pinch: Snap Active Window Left")
     print("  * Left Hand 3-Fingers + Right Pinch: Switch Virtual Desktop")
     print("  * 🤙 Shaka (Thumb + Pinky): Hold 0.6s to Pause / Resume AeroTouch")
-    print("  * 🤜🤛 Fist Bump: Hold 0.35s to Toggle Game Mode (Subway Surfers, etc.)")
-    print("    - Subway Surfers: Swipe Up (Jump), Down (Roll), Left/Right (Dodge), Pinch (Hoverboard)")
     print("  * 3-Finger Swipe Up / Down: Task View (Win+Tab) / Show Desktop (Win+D)")
     print("  * 3-Finger Swipe Left / Right: Switch Virtual Desktops (Win+Ctrl+Left/Right)")
     print("  * Two-Hand Pinch & Move: Smooth Spatial Zoom (Figma, Maps, CAD, Web)")
     print("  * Press 'l': Toggle Presentation Laser Pointer (Red Reticle)")
     print("  * Press 'c': Toggle In-Air Drawing Mode (Neon Fading Ink)")
     print("  * Press 'x': Clear All AirCanvas Annotations")
-    print("  * Press 'g': Instant Toggle Game Mode (Subway Surfers, etc.)")
+    print("  * Press 'k': Run 5-Second Personal Calibration Wizard")
     print("  * Press 't': Toggle Absolute Laser vs Relative Desk/Lap Trackpad Mode")
-    print("  * Voice Commands: 'copy', 'paste', 'close', 'maximize', 'screenshot', 'laser', 'draw', 'clear', 'pause', 'game mode', 'subway surfers'")
+    print("  * Voice Commands: 'copy', 'paste', 'close', 'maximize', 'screenshot', 'laser', 'draw', 'clear', 'pause'")
     print("  * Press 'r': Toggle Live Gesture Stream Recording (Dataset Generator)\n")
 
     frame_count = 0
     start_time = time.time()
     current_fps = 60.0
+    calib_wizard: Optional[PersonalCalibrationWizard] = (
+        PersonalCalibrationWizard() if "--calibrate" in sys.argv else None
+    )
 
     preview_window_name = "AeroTouch Spatial Kernel [Press Q to Exit, R to Record]"
 
@@ -271,8 +274,27 @@ def run_aerotouch(
             if orchestrator.gaze_tracker.available:
                 orchestrator.gaze_tracker.process_frame(frame)
 
-            # Process full spatial frame
-            result = orchestrator.process_spatial_frame(right_hand, left_hand, timestamp=now)
+            if calib_wizard is not None and not calib_wizard.is_complete:
+                calib_wizard.feed_frame(right_hand)
+                if calib_wizard.is_complete:
+                    saved = calib_wizard.save_profile()
+                    orchestrator.engine.pinch_threshold = saved["pinch_threshold"]
+                    orchestrator.engine.middle_pinch_threshold = saved["middle_pinch_threshold"]
+                    orchestrator.engine.release_threshold = saved["release_threshold"]
+                    orchestrator.engine.fist_curl_ratio = saved["fist_curl_ratio"]
+                    print(f"\n[Calibration]: Saved personal thresholds -> {saved}")
+                    calib_wizard = None
+                result = {
+                    "system_state": "ACTIVE",
+                    "lock_progress": 0.0,
+                    "mode": f"CALIBRATE:{int(calib_wizard.progress * 100) if calib_wizard else 100}%",
+                    "cursor_pos": None,
+                    "action_executed": calib_wizard.prompt if calib_wizard else "CALIBRATED",
+                    "action_state": None,
+                }
+            else:
+                # Process full spatial frame
+                result = orchestrator.process_spatial_frame(right_hand, left_hand, timestamp=now)
 
             if cursor_halo:
                 cpos = result.get("cursor_pos")
@@ -302,19 +324,9 @@ def run_aerotouch(
                 elif "RIGHT_CLICK" in action:
                     print(f"[{ts}] >>> MOUSE RIGHT CLICK <<<")
                 elif "SNAP" in action:
-                    print(f"[{ts}] >>> WINDOW SNAP LEFT <<<")
+                    print(f"[{ts}] >>> {action} <<<")
                 elif "DESKTOP" in action:
-                    print(f"[{ts}] >>> NEXT VIRTUAL DESKTOP <<<")
-                elif "GAME_MODE" in action or "GAME" in action:
-                    print(f"[{ts}] 🎮 >>> {action} <<<")
-
-            # Real-time Game Mode action logging
-            game_data = result.get("game_data")
-            if game_data and game_data.get("actions"):
-                ts = time.strftime('%H:%M:%S')
-                g_name = game_data.get("game_id", "GAME").upper()
-                for g_act in game_data["actions"]:
-                    print(f"[{ts}] 🎮 {g_name}: >>> {g_act} <<<")
+                    print(f"[{ts}] >>> {action} <<<")
 
             # Update Dynamic Island & Ambient Floating Orb
             if island:
@@ -361,34 +373,12 @@ def run_aerotouch(
                     if air_canvas:
                         air_canvas.clear()
                         print("\n[AeroTouch Studio]: AirCanvas Cleared.")
-                elif key == ord('g'):
-                    is_gaming = orchestrator.game_engine.toggle(orchestrator.kernel)
-                    st = "ACTIVE 🎮" if is_gaming else "OFF"
-                    print(f"\n[AeroTouch Gaming]: Game Mode {st} (Profile: {orchestrator.game_engine.active_profile_id})")
+                elif key == ord('k'):
+                    calib_wizard = PersonalCalibrationWizard()
+                    print(f"\n[Calibration]: Started 5-second wizard -> {calib_wizard.prompt}")
                 elif key == ord('t'):
                     new_paradigm = orchestrator.toggle_tracking_paradigm()
                     print(f"\n[AeroTouch Ergonomics]: Tracking Paradigm -> {new_paradigm.name}")
-                elif key == ord('n'):
-                    next_id = orchestrator.game_engine.cycle_next_profile(orchestrator.kernel)
-                    p_obj = orchestrator.game_engine.get_profile(next_id)
-                    p_name = p_obj.game_name if p_obj else next_id
-                    print(f"\n[AeroTouch Gaming]: Switched to Game Profile -> {p_name} ({next_id})")
-                elif key in (ord('1'), ord('2'), ord('3'), ord('4'), ord('5'), ord('6')):
-                    game_slots = {
-                        ord('1'): "subway_surfers",
-                        ord('2'): "racing",
-                        ord('3'): "temple_run",
-                        ord('4'): "minecraft",
-                        ord('5'): "fruit_ninja",
-                        ord('6'): "flappy_bird",
-                    }
-                    target_id = game_slots[key]
-                    orchestrator.game_engine.set_active_profile(target_id, orchestrator.kernel)
-                    if not orchestrator.game_engine.is_active:
-                        orchestrator.game_engine.toggle(orchestrator.kernel)
-                    p_obj = orchestrator.game_engine.get_profile(target_id)
-                    p_name = p_obj.game_name if p_obj else target_id
-                    print(f"\n[AeroTouch Gaming]: Activated Game Profile -> {p_name} ({target_id})")
 
                 # Check if preview window was closed via 'X' button
                 try:
@@ -405,11 +395,7 @@ def run_aerotouch(
         print(f"\n[AeroTouch Runtime Warning]: Handled stream interrupt: {e}")
     finally:
         try:
-            orchestrator.stop_hermite_driver()
-        except Exception:
-            pass
-        try:
-            orchestrator.gaze_tracker.close()
+            orchestrator.close()
         except Exception:
             pass
         try:
@@ -477,9 +463,11 @@ def run_aerotouch(
                 pass
         print("[AeroTouch]: Hardware links safely released.")
 
-        # Trigger Autonomous Background Qwen Kinematic Optimization
-        print("\n[AeroTouch Cortex]: Analyzing session telemetry with local Qwen coach...")
+        # Trigger Autonomous Background Qwen Kinematic Optimization (only if Ollama responds fast)
+        print("\n[AeroTouch Cortex]: Checking local Qwen coach...")
         try:
+            import requests as _req
+            _req.get("http://localhost:11434/api/tags", timeout=1.5)
             from src.cortex.session_analyst import SessionAnalyst
             analyst = SessionAnalyst()
             tune_result = analyst.analyze_latest_session()
@@ -504,24 +492,25 @@ Usage:
   python main.py [options] [camera_index]
 
 Options:
-  --orb          Launch with ambient glowing glass orb overlay (Gemini Live style)
-  --tray         Run in system tray background mode
-  --headless     Run without preview camera window
-  --no-island    Disable top-of-screen Dynamic Island overlay
-  --no-vision    Disable background rolling vision analyst (saves memory)
-  --no-canvas    Disable transparent desktop inking canvas
-  --no-voice     Disable multimodal voice intent listener
-  -h, --help     Show this help message and exit
+  --orb            Launch with ambient glowing glass orb overlay (Gemini Live style)
+  --tray           Run in system tray background mode
+  --headless       Run without preview camera window
+  --calibrate      Run 5-second personal gesture calibration on startup
+  --halo           Enable visionOS-style morphing cursor halo (auto-on in headless/tray)
+  --no-island      Disable top-of-screen Dynamic Island overlay
+  --vision-coach   Enable background rolling vision analyst (Ollama/Moondream)
+  --no-canvas      Disable transparent desktop inking canvas
+  --no-voice       Disable multimodal voice intent listener
+  -h, --help       Show this help message and exit
 
 Controls:
-  * Right Index Finger: Move mouse cursor (Biomechanical IK + 1000 Hz Hermite Spline)
-  * Right Thumb+Index Pinch: Left click (Multi-frame confirmation)
+  * Right Index Finger: Move mouse cursor (1-Euro + Velocity CD Gain)
+  * Right Thumb+Index Pinch: Left click / Hold-to-Drag (Heisenberg drift-locked)
   * Right Thumb+Middle Pinch: Right click
   * Right Closed Fist: Grab and drag active window
   * Left Hand 'V' (Peace): Continuous volume slider
   * Left Fist + Right Pinch: Snap active window left/right
   * 🤙 Shaka (Thumb+Pinky): Hold 0.6s to Pause / Resume
-  * 🤜🤛 Fist Bump: Hold 0.85s to Toggle Game Mode (Subway Surfers, Racing, Minecraft, etc.)
   * 3-Finger Swipes: Up (Task View), Down (Desktop), Left/Right (Virtual Desktops)
   * Two-Hand Pinch: Smooth spatial zoom (CAD, Maps, Figma)
 """)
@@ -534,7 +523,7 @@ Controls:
     if use_tray and "--preview" not in args:
         headless = True
     show_preview = not headless
-    use_vision = "--no-vision" not in args
+    use_vision = ("--vision-coach" in args) and ("--no-vision" not in args)
     use_canvas = "--no-canvas" not in args
     use_voice = "--no-voice" not in args
     use_halo = "--halo" in args

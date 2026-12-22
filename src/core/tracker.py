@@ -5,11 +5,17 @@ Auto-downloads model asset on first run and extracts 21 3D landmarks per hand at
 """
 
 import os
+import time as _time
 import urllib.request
 from typing import List, Optional, Tuple
 
 import cv2
 import numpy as np
+
+try:
+    import mediapipe as mp
+except ImportError:
+    mp = None
 
 from src.gestures.engine import HandLandmarks
 
@@ -131,9 +137,6 @@ class DualHandTracker:
         # Fallback to rotation-invariant 3D chirality
         chirality = self._compute_3d_chirality(pts)
         if abs(chirality) > 1e-6:
-            # Under horizontal reflection (x -> -x), scalar triple product flips sign:
-            # Unmirrored: negative = Right, positive = Left
-            # Mirrored: positive = Right, negative = Left
             if is_mirrored:
                 return "Right" if chirality > 0 else "Left"
             else:
@@ -165,8 +168,8 @@ class DualHandTracker:
         if self.detector is None:
             return None, None
 
-        import time as _time
-        import mediapipe as mp
+        if mp is None:
+            return None, None
 
         rgb_image = cv2.cvtColor(bgr_image, cv2.COLOR_BGR2RGB)
         mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_image)

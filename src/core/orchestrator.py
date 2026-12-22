@@ -1,48 +1,42 @@
 """
 AeroTouch Spatial Orchestrator & Event Loop
-Harmonizes Camera Vision, Deadband Jitter Filtering, Coordinate Projection, and Direct Win32 OS Dispatch.
-Supports adaptive profile loading tuned by Qwen background coach.
+Harmonizes Camera Vision, 1-Euro Jitter Filtering, Velocity CD Ballistics,
+Heisenberg Click-Drift Stabilization, Async UIAutomation Magnetism, and Win32 OS Dispatch.
 """
 
-import os
-import json
+import queue
 import threading
 import time
-from typing import Dict, Optional, Tuple
+from typing import Callable, Dict, Optional, Tuple
 
-from src.core.calibrator import ScreenSpaceMapper, PointerBallistics
-from src.core.one_euro_filter import PrecisionSpatialFilter2D
-from src.gestures.engine import BimanualEngine, HandLandmarks, HandMode, GestureMath
-from src.os_bridge.win32_kernel import VirtualKey, Win32KernelBridge
-from src.service.window_dragger import WindowDragger
-from src.service.scroll_controller import KineticScrollController
-from src.service.swipe_detector import FluidSwipeDetector
-from src.service.spatial_zoom import BimanualZoomController
-from src.os_bridge.volume_control import MediaScalarController
-from src.os_bridge.audio_feedback import play_chime_async
-from src.gestures.few_shot_engine import FewShotGestureEngine
-from src.games.engine import GameEngine
-from src.core.engagement import EngagementGatingEngine, TrackingParadigm
-from src.core.predictive_filter import PredictiveKinematicFilter
-from src.core.kalman_filter import ConstantAccelerationKalman2D
-from src.core.gaze_tracker import GazeHybridTracker
-from src.gestures.micro_classifier import MicroGestureClassifier
-from src.service.audio_haptics import AudioHapticsEngine, HapticCue
-from src.os_bridge.ui_magnetism import UIMagnetismEngine
 from src.core.app_presets import AppPresetEngine
-from src.core.biomechanical_ik import BiomechanicalIKSolver
-from src.core.hermite_spline import CubicHermiteSplineInterpolator
+from src.core.calibrator import PointerBallistics, ScreenSpaceMapper
+from src.core.config import AeroTouchConfig, load_config
+from src.core.engagement import EngagementGatingEngine, TrackingParadigm
+from src.core.gaze_tracker import GazeHybridTracker
+from src.core.one_euro_filter import PrecisionSpatialFilter2D
+from src.gestures.engine import BimanualEngine, GestureMath, HandLandmarks, HandMode
+from src.gestures.few_shot_engine import FewShotGestureEngine
+from src.os_bridge.audio_feedback import play_chime_async
 from src.os_bridge.live_accessibility import LiveUIAccessibilityInspector
+from src.os_bridge.ui_magnetism import UIMagnetismEngine
+from src.os_bridge.volume_control import MediaScalarController
+from src.os_bridge.win32_kernel import VirtualKey, Win32KernelBridge
+from src.service.audio_haptics import AudioHapticsEngine, HapticCue
+from src.service.scroll_controller import KineticScrollController
+from src.service.spatial_zoom import BimanualZoomController
+from src.service.swipe_detector import FluidSwipeDetector
+from src.service.window_dragger import WindowDragger
 
 
 class SpatialOrchestrator:
     """
     Central loop coordinator executing sub-millisecond gesture-to-OS commands.
-    Features deadband noise gate and multi-frame click confirmation.
-    Auto-loads adaptive user profile parameters tuned by local Qwen.
+    Features unified TOML/JSON configuration, 2-stage 1-Euro + CD-gain filtering,
+    Heisenberg click-drift rollback, async UIAutomation probing, and thread-safe command dispatch.
     """
 
-    def __init__(self, profile_path: Optional[str] = None):
+    def __init__(self, profile_path: Optional[str] = None, config_path: Optional[str] = None):
         self.kernel = Win32KernelBridge()
         screen_w, screen_h = self.kernel.get_screen_resolution()
         vx, vy, vw, vh = 0, 0, screen_w, screen_h
@@ -53,30 +47,39 @@ class SpatialOrchestrator:
         except Exception:
             pass
 
-        # Load adaptive profile if present
-        profile = self._load_profile(profile_path)
+        # Load unified configuration (config.toml + user_profile.json)
+        self.config: AeroTouchConfig = load_config(profile_path=profile_path, config_path=config_path)
 
         self.mapper = ScreenSpaceMapper(screen_width=vw, screen_height=vh, origin_x=vx, origin_y=vy)
         self.filter = PrecisionSpatialFilter2D(
-            min_cutoff=profile.get("min_cutoff", 0.05),    # Rock-solid stillness at rest
-            beta=profile.get("beta", 1.8),                  # Velocity response for sweeps (matches config.toml)
-            deadband=profile.get("deadband", 0.0025)        # ~4.8px noise gate suppresses tremor
+            min_cutoff=self.config.min_cutoff,
+            beta=self.config.beta,
+            deadband=self.config.deadband,
+        )
+        self.ballistics = PointerBallistics(
+            precision_threshold=self.config.precision_threshold,
+            precision_gain=self.config.precision_gain,
+            flick_threshold=self.config.flick_threshold,
+            max_multiplier=self.config.max_multiplier,
         )
         self.engine = BimanualEngine(
-            pinch_threshold=profile.get("pinch_threshold", 0.36),     # Ergonomic & responsive pinch
-            release_threshold=profile.get("release_threshold", 0.46), # Wide hysteresis gap
-            debounce_seconds=profile.get("debounce_seconds", 0.15),   # 150ms debounce
-            confirm_frames=int(profile.get("confirm_frames", 2))      # Multi-frame confirmation
+            pinch_threshold=self.config.pinch_threshold,
+            middle_pinch_threshold=self.config.middle_pinch_threshold,
+            release_threshold=self.config.release_threshold,
+            debounce_seconds=self.config.debounce_seconds,
+            confirm_frames=self.config.confirm_frames,
+            fist_curl_ratio=self.config.fist_curl_ratio,
         )
 
         self.dragger = WindowDragger()
-        self.scroll_ctrl = KineticScrollController()
+        self.scroll_ctrl = KineticScrollController(
+            sensitivity=self.config.scroll_sensitivity,
+            friction_decay=self.config.friction_decay,
+        )
         self.swipe_detector = FluidSwipeDetector()
         self.zoom_ctrl = BimanualZoomController()
-        self.ballistics = PointerBallistics()
         self.media_ctrl = MediaScalarController()
         self.air_canvas = None
-        self.game_engine = GameEngine()
         self.last_snap_time: float = 0.0
 
         # Few-Shot Custom Gesture Engine
@@ -89,39 +92,78 @@ class SpatialOrchestrator:
         self.is_locked: bool = False
         self.shaka_streak: int = 0
         self.last_lock_toggle_time: float = 0.0
-        self.shaka_required_frames: int = int(profile.get("shaka_frames", 35))
+        self.shaka_required_frames: int = self.config.shaka_frames
         self.lock_cooldown: float = 1.2
 
-        # Peak Spatial Computing Engines
+        # Spatial Computing Engines
         self.engagement_engine = EngagementGatingEngine()
         self.use_engagement_gating: bool = False
-        self.predictive_filter = PredictiveKinematicFilter()
-        self.kalman_filter = ConstantAccelerationKalman2D()
         self.gaze_tracker = GazeHybridTracker(enabled=True)
-        self.ml_classifier = MicroGestureClassifier()
         self.haptics = AudioHapticsEngine()
         self.magnetism = UIMagnetismEngine()
         self.app_presets = AppPresetEngine()
         self._last_preset_refresh_time: float = 0.0
         self._last_locked_ui_target: Optional[str] = None
 
-        # World-Class Biomechanical IK & 1000 Hz Spline Engines
-        self.ik_solver_right = BiomechanicalIKSolver(calibration_frames=8)
-        self.ik_solver_left = BiomechanicalIKSolver(calibration_frames=8)
-        self.hermite_spline = CubicHermiteSplineInterpolator(target_rate_hz=1000)
-        self.live_inspector = LiveUIAccessibilityInspector()
-        self._last_accessibility_probe_time: float = 0.0
-        self._hermite_running: bool = False
-        self._hermite_thread: Optional[threading.Thread] = None
-        self._hermite_lock = threading.Lock()
-        self._hermite_last_waypoint_time: float = 0.0
-        self._hermite_last_sent: Optional[Tuple[int, int]] = None
+        # Thread-safe command queue for Voice, Tray, and Context updates
+        self._command_queue: "queue.SimpleQueue[Callable[[], None]]" = queue.SimpleQueue()
         self._pinch_mouse_is_down: bool = False
+
+        # Background Async UIAutomation Probe (never blocks 60 FPS hot path)
+        self.live_inspector = LiveUIAccessibilityInspector()
+        self._uia_lock = threading.Lock()
+        self._uia_target_point: Optional[Tuple[int, int]] = None
+        self._uia_running: bool = False
+        self._uia_thread: Optional[threading.Thread] = None
+
+    def start_accessibility_worker(self) -> None:
+        """Starts background UIAutomation element probing thread."""
+        if self._uia_running:
+            return
+        self._uia_running = True
+
+        def _uia_loop():
+            last_probed: Optional[Tuple[int, int]] = None
+            while self._uia_running:
+                with self._uia_lock:
+                    pt = self._uia_target_point
+                if pt is not None and pt != last_probed:
+                    last_probed = pt
+                    try:
+                        elem = self.live_inspector.get_element_rect_at_point(pt[0], pt[1])
+                        if elem:
+                            target_id, el_l, el_t, el_r, el_b = elem
+                            self.magnetism.register_target(target_id, el_l, el_t, el_r, el_b)
+                    except Exception:
+                        pass
+                time.sleep(0.040)
+
+        self._uia_thread = threading.Thread(target=_uia_loop, daemon=True, name="AeroTouchUIAWorker")
+        self._uia_thread.start()
+
+    def stop_accessibility_worker(self) -> None:
+        """Stops the background UIAutomation probing thread cleanly."""
+        self._uia_running = False
+        if self._uia_thread and self._uia_thread.is_alive():
+            try:
+                self._uia_thread.join(timeout=0.3)
+            except Exception:
+                pass
+        self._uia_thread = None
+
+    def close(self) -> None:
+        """Releases all background workers and held OS inputs cleanly."""
+        self._release_active_inputs_and_reset_tracking()
+        self.stop_accessibility_worker()
+        try:
+            self.gaze_tracker.close()
+        except Exception:
+            pass
 
     def _release_active_inputs_and_reset_tracking(self) -> None:
         """
         Safely releases any held mouse button or active window drag and resets
-        all temporal/tracking state on hand loss, lock, disengage, or mode switch.
+        all temporal/tracking state on hand loss, lock, or disengage.
         """
         if self._pinch_mouse_is_down:
             self._pinch_mouse_is_down = False
@@ -133,8 +175,6 @@ class SpatialOrchestrator:
             self.dragger.end_drag()
 
         self.filter.reset()
-        self.predictive_filter.reset()
-        self.kalman_filter.reset()
         self.ballistics.reset()
         self.scroll_ctrl.reset()
         self.swipe_detector.reset()
@@ -146,6 +186,7 @@ class SpatialOrchestrator:
         self.engine._is_pinch_holding = False
         self.engine._pinch_anchor = None
         self.engine._last_stable_cursor = None
+        self.engine._cursor_history.clear()
         self.engine._prev_norm_pinch = None
         self.engine.is_fist_active = False
         self.engine.fist_streak = 0
@@ -153,52 +194,18 @@ class SpatialOrchestrator:
 
         self.custom_gesture_streak = 0
         self.last_custom_gesture_name = None
-        self._hermite_last_waypoint_time = 0.0
-        self._hermite_last_sent = None
 
-    def start_hermite_driver(self, rate_hz: int = 120) -> None:
-        """Starts high-frequency Hermite sub-frame cursor interpolation between camera frames."""
-        if self._hermite_running:
-            return
-        self._hermite_running = True
-        interval = 1.0 / max(60, rate_hz)
-
-        def _loop():
-            while self._hermite_running:
-                now = time.perf_counter()
-                if (
-                    not self.is_locked
-                    and not self.game_engine.is_active
-                    and not self.engine.is_pinching
-                    and not self.dragger.is_dragging
-                    and (now - self._hermite_last_waypoint_time) < 0.08
-                ):
-                    with self._hermite_lock:
-                        if len(self.hermite_spline._history) >= 2:
-                            ix, iy = self.hermite_spline.evaluate_at(now)
-                            px, py = int(ix), int(iy)
-                        else:
-                            px = py = None
-                    if px is not None and self._hermite_last_sent != (px, py):
-                        self._hermite_last_sent = (px, py)
-                        try:
-                            self.kernel.move_cursor(px, py)
-                        except Exception:
-                            pass
-                time.sleep(interval)
-
-        self._hermite_thread = threading.Thread(target=_loop, daemon=True, name="AeroTouchHermiteDriver")
-        self._hermite_thread.start()
-
-    def stop_hermite_driver(self) -> None:
-        """Stops the high-frequency Hermite cursor driver cleanly."""
-        self._hermite_running = False
-        if self._hermite_thread and self._hermite_thread.is_alive():
+    def _drain_commands(self) -> None:
+        """Executes queued cross-thread commands safely on the main frame thread."""
+        while True:
             try:
-                self._hermite_thread.join(timeout=0.3)
+                fn = self._command_queue.get_nowait()
+            except queue.Empty:
+                break
+            try:
+                fn()
             except Exception:
                 pass
-        self._hermite_thread = None
 
     def toggle_tracking_paradigm(self) -> TrackingParadigm:
         """Toggles between 1:1 Absolute Laser mode and Relative Desk/Lap Trackpad mode."""
@@ -209,103 +216,45 @@ class SpatialOrchestrator:
         )
         self.engagement_engine.set_paradigm(new_mode)
         self.use_engagement_gating = (new_mode == TrackingParadigm.RELATIVE_CLUTCHED)
+        self._release_active_inputs_and_reset_tracking()
         return new_mode
 
     def recalibrate(self) -> None:
         """Resets all spatial filters, pointer ballistics, and dragging states."""
-        self.filter.reset()
-        self.predictive_filter.reset()
-        self.kalman_filter.reset()
-        self.ik_solver_right.reset()
-        self.ik_solver_left.reset()
-        self.hermite_spline.reset()
-        self.ballistics.reset()
-        self.scroll_ctrl.reset()
-        self.swipe_detector.reset()
-        self.zoom_ctrl.reset()
+        self._release_active_inputs_and_reset_tracking()
         self.dragger.reset()
         self.magnetism.clear_targets()
-        self.custom_gesture_streak = 0
+
+    def request_recalibrate(self) -> None:
+        """Thread-safe recalibrate request (for Tray / background threads)."""
+        self._command_queue.put(self.recalibrate)
+
+    def request_toggle_lock(self) -> bool:
+        """Thread-safe lock toggle for Tray daemon."""
+        self.is_locked = not self.is_locked
+        if self.is_locked:
+            self._command_queue.put(self._release_active_inputs_and_reset_tracking)
+        return self.is_locked
 
     def apply_context_profile(self, recommendations: Dict[str, any]) -> None:
         """
-        Applies live parameter updates from the Rolling Vision Intelligence pipeline.
-        Called in background thread from RollingVisionAnalyst.on_params_updated.
-        Thread-safe: each attribute assignment is atomic in CPython (GIL guarantee).
-
-        Parameter bounds enforced here are the same ranges Qwen is told about,
-        preventing any out-of-range recommendation from destabilising the system.
+        Queues live parameter updates from background intelligence threads
+        so they apply atomically on the main frame loop.
         """
-        if "deadband" in recommendations:
-            val = max(0.001, min(0.008, float(recommendations["deadband"])))
-            self.filter.deadband = val
+        def _apply():
+            if "deadband" in recommendations:
+                self.filter.deadband = max(0.001, min(0.008, float(recommendations["deadband"])))
+            if "ballistics_precision_gain" in recommendations:
+                self.ballistics.precision_gain = max(0.3, min(0.8, float(recommendations["ballistics_precision_gain"])))
+            if "ballistics_max_multiplier" in recommendations:
+                self.ballistics.max_multiplier = max(1.5, min(2.5, float(recommendations["ballistics_max_multiplier"])))
+            if "scroll_sensitivity" in recommendations:
+                self.scroll_ctrl.sensitivity = max(8.0, min(25.0, float(recommendations["scroll_sensitivity"])))
+            reasoning = recommendations.get("reasoning", "")
+            if reasoning:
+                print(f"[AeroTouch Vision]: Context adaptation applied — {reasoning}")
 
-        if "ballistics_precision_gain" in recommendations:
-            val = max(0.3, min(0.8, float(recommendations["ballistics_precision_gain"])))
-            self.ballistics.precision_gain = val
-
-        if "ballistics_max_multiplier" in recommendations:
-            val = max(1.5, min(2.5, float(recommendations["ballistics_max_multiplier"])))
-            self.ballistics.max_multiplier = val
-
-        if "scroll_sensitivity" in recommendations:
-            val = max(8.0, min(25.0, float(recommendations["scroll_sensitivity"])))
-            self.scroll_ctrl.sensitivity = val
-
-        reasoning = recommendations.get("reasoning", "")
-        if reasoning:
-            print(f"[AeroTouch Vision]: Context adaptation applied — {reasoning}")
-
-    def _load_profile(self, profile_path: Optional[str] = None) -> Dict[str, any]:
-        """Loads configuration from config.toml and adaptive user_profile.json."""
-        defaults = {
-            "min_cutoff": 0.05,
-            "beta": 1.8,
-            "deadband": 0.0020,
-            "pinch_threshold": 0.36,
-            "release_threshold": 0.46,
-            "debounce_seconds": 0.15,
-            "confirm_frames": 2,
-            "shaka_frames": 35
-        }
-
-        base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        toml_path = os.path.join(base_dir, "config.toml")
-
-        # 1. Load config.toml if present
-        if os.path.exists(toml_path):
-            try:
-                import tomllib
-                with open(toml_path, "rb") as f:
-                    cfg = tomllib.load(f)
-                    if "filter" in cfg:
-                        for k in ["min_cutoff", "beta", "deadband"]:
-                            if k in cfg["filter"]:
-                                defaults[k] = float(cfg["filter"][k])
-                    if "gestures" in cfg:
-                        for k in ["pinch_threshold", "release_threshold", "debounce_seconds"]:
-                            if k in cfg["gestures"]:
-                                defaults[k] = float(cfg["gestures"][k])
-                        if "confirm_frames" in cfg["gestures"]:
-                            defaults["confirm_frames"] = int(cfg["gestures"]["confirm_frames"])
-                        if "shaka_frames" in cfg["gestures"]:
-                            defaults["shaka_frames"] = int(cfg["gestures"]["shaka_frames"])
-            except Exception:
-                pass
-
-        # 2. Overlay adaptive profile if present
-        if profile_path is None:
-            profile_path = os.path.join(base_dir, "data", "user_profile.json")
-
-        if os.path.exists(profile_path):
-            try:
-                with open(profile_path, "r", encoding="utf-8") as f:
-                    saved = json.load(f)
-                    defaults.update(saved)
-            except Exception:
-                pass
-
-        return defaults
+        self._command_queue.put(_apply)
 
     def attach_air_canvas(self, air_canvas) -> None:
         """Attaches live desktop AirCanvas overlay instance."""
@@ -355,57 +304,13 @@ class SpatialOrchestrator:
                 action = "VOICE_CANVAS_CLEARED"
         elif intent == "VOICE_PAUSE":
             self.is_locked = True
+            if hasattr(self, "_command_queue"):
+                self._command_queue.put(self._release_active_inputs_and_reset_tracking)
             action = "VOICE_SYSTEM_PAUSED"
             play_chime_async(is_lock=True)
         elif intent == "VOICE_RESUME":
             self.is_locked = False
             action = "VOICE_SYSTEM_RESUMED"
-            play_chime_async(is_lock=False)
-        elif intent in ("VOICE_TOGGLE_GAME_MODE", "VOICE_GAME_MODE"):
-            is_gaming = self.game_engine.toggle(self.kernel)
-            action = "GAME_MODE_ENABLED" if is_gaming else "GAME_MODE_DISABLED"
-            play_chime_async(is_lock=not is_gaming)
-        elif intent == "VOICE_SELECT_SUBWAY_SURFERS":
-            self.game_engine.set_active_profile("subway_surfers", self.kernel)
-            if not self.game_engine.is_active:
-                self.game_engine.toggle(self.kernel)
-            action = "GAME_SUBWAY_SURFERS_ACTIVE"
-            play_chime_async(is_lock=False)
-        elif intent == "VOICE_SELECT_RACING":
-            self.game_engine.set_active_profile("racing", self.kernel)
-            if not self.game_engine.is_active:
-                self.game_engine.toggle(self.kernel)
-            action = "GAME_RACING_ACTIVE"
-            play_chime_async(is_lock=False)
-        elif intent == "VOICE_SELECT_TEMPLE_RUN":
-            self.game_engine.set_active_profile("temple_run", self.kernel)
-            if not self.game_engine.is_active:
-                self.game_engine.toggle(self.kernel)
-            action = "GAME_TEMPLE_RUN_ACTIVE"
-            play_chime_async(is_lock=False)
-        elif intent == "VOICE_SELECT_MINECRAFT":
-            self.game_engine.set_active_profile("minecraft", self.kernel)
-            if not self.game_engine.is_active:
-                self.game_engine.toggle(self.kernel)
-            action = "GAME_MINECRAFT_ACTIVE"
-            play_chime_async(is_lock=False)
-        elif intent == "VOICE_SELECT_FRUIT_NINJA":
-            self.game_engine.set_active_profile("fruit_ninja", self.kernel)
-            if not self.game_engine.is_active:
-                self.game_engine.toggle(self.kernel)
-            action = "GAME_FRUIT_NINJA_ACTIVE"
-            play_chime_async(is_lock=False)
-        elif intent == "VOICE_SELECT_FLAPPY_BIRD":
-            self.game_engine.set_active_profile("flappy_bird", self.kernel)
-            if not self.game_engine.is_active:
-                self.game_engine.toggle(self.kernel)
-            action = "GAME_FLAPPY_BIRD_ACTIVE"
-            play_chime_async(is_lock=False)
-        elif intent == "VOICE_NEXT_GAME":
-            next_prof = self.game_engine.cycle_next_profile(self.kernel)
-            if not self.game_engine.is_active:
-                self.game_engine.toggle(self.kernel)
-            action = f"GAME_{next_prof.upper()}_ACTIVE"
             play_chime_async(is_lock=False)
 
         return action
@@ -418,19 +323,15 @@ class SpatialOrchestrator:
     ) -> Dict[str, any]:
         """
         Executes a single end-to-end spatial frame:
-        1. Evaluates Left Hand Mode (Modifier).
-        2. Filters & Smooths Right Hand Pointer with Deadband Noise Gate.
-        3. Projects to Native Screen Pixels.
-        4. Synthesizes Direct Win32 Mouse & Keyboard inputs.
+        1. Drains queued thread-safe commands.
+        2. Evaluates Shaka Lock / Unlock & Left Hand Modifier Mode.
+        3. Applies 2-stage 1-Euro + Velocity CD Gain filtering (bypassed during pre-pinch freeze).
+        4. Dispatches Win32 Mouse & Keyboard inputs with strict down/up symmetry.
         """
         if timestamp is None:
             timestamp = time.perf_counter()
 
-        # Step -0.1: Biomechanical Inverse Kinematics Bone-Length Invariance
-        if right_hand is not None:
-            right_hand = self.ik_solver_right.constrain_landmarks(right_hand)
-        if left_hand is not None:
-            left_hand = self.ik_solver_left.constrain_landmarks(left_hand)
+        self._drain_commands()
 
         # Step 0: Shaka (🤙) Gesture Lock / Unlock State Machine
         shaka_detected = False
@@ -466,29 +367,7 @@ class SpatialOrchestrator:
                 "action_state": None
             }
 
-        # Step 0.5: Dual-Hand Fist Bump (🤜🤛) Game Mode Trigger
-        bump_triggered, bump_progress = self.game_engine.evaluate_trigger(right_hand, left_hand, timestamp)
-        if bump_triggered:
-            is_gaming = self.game_engine.toggle(self.kernel)
-            if is_gaming:
-                self._release_active_inputs_and_reset_tracking()
-            toggle_action = "GAME_MODE_ENABLED" if is_gaming else "GAME_MODE_DISABLED"
-            play_chime_async(is_lock=not is_gaming)
-
-        # If Game Mode is active, delegate entire frame to GameEngine
-        if self.game_engine.is_active:
-            game_res = self.game_engine.process_frame(right_hand, left_hand, self.kernel, timestamp)
-            return {
-                "system_state": "GAME_MODE",
-                "lock_progress": bump_progress,
-                "mode": f"GAMING:{self.game_engine.active_profile_id}",
-                "cursor_pos": None,
-                "action_executed": toggle_action or ("GAME_ACTIVE" if game_res.get("is_gaming") else None),
-                "action_state": game_res,
-                "game_data": game_res
-            }
-
-        # Step 1: Left-hand modifier mode
+        # Step 1: Left-hand modifier mode (with 2-frame hysteresis)
         left_mode = self.engine.evaluate_left_modifier(left_hand)
 
         result_summary = {
@@ -504,7 +383,7 @@ class SpatialOrchestrator:
         if right_hand is not None:
             # Optional Palm-Normal Midas-Touch Gating (active in Relative Trackpad Mode or when enabled)
             if self.use_engagement_gating:
-                engaged, eng_conf = self.engagement_engine.evaluate_engagement(right_hand)
+                engaged, _eng_conf = self.engagement_engine.evaluate_engagement(right_hand)
                 if not engaged:
                     self._release_active_inputs_and_reset_tracking()
                     result_summary["mode"] = "DISENGAGED"
@@ -535,34 +414,22 @@ class SpatialOrchestrator:
             if self.gaze_tracker.available:
                 norm_x, norm_y = self.gaze_tracker.blend_with_hand(norm_x, norm_y)
 
-            # 1. Stage 1: Adaptive 1-Euro Filter (eliminates high-frequency hand tremor first)
+            # Stage 1: Adaptive 1-Euro Filter + Deadband Noise Gate
             smooth_x, smooth_y = self.filter.filter(norm_x, norm_y, timestamp=timestamp)
 
-            # During click approach/tap (not drag-hold), bypass predictive overshoot & flick ballistics
-            # so downward index-finger motion never pulls the cursor off the target button.
+            # Stage 2: Velocity-Dependent CD Gain Ballistics (bypassed during pre-pinch freeze/tap)
             if (action_state.get("approaching_pinch") or action_state.get("is_pinching")) and not action_state.get("is_pinch_holding"):
                 accel_x, accel_y = smooth_x, smooth_y
             else:
-                # 2. Stage 2: Hybrid Predictive + Constant-Acceleration Kalman Filtering
-                pred_x, pred_y = self.predictive_filter.filter_and_predict(smooth_x, smooth_y, timestamp=timestamp)
-                kal_x, kal_y = self.kalman_filter.update(smooth_x, smooth_y, timestamp=timestamp)
-                fused_x = 0.5 * pred_x + 0.5 * kal_x
-                fused_y = 0.5 * pred_y + 0.5 * kal_y
+                accel_x, accel_y = self.ballistics.apply(smooth_x, smooth_y, timestamp=timestamp)
 
-                # 3. Stage 3: Dynamic Pointer Ballistics (Sniper Precision Mode & Flick Acceleration)
-                accel_x, accel_y = self.ballistics.apply(fused_x, fused_y, timestamp=timestamp)
-
-            # 4. Dynamic Ergonomic Reach & Screen Space Mapping
+            # Stage 3: Dynamic Ergonomic Reach & Screen Space Mapping
             self.mapper.update_ergonomics(GestureMath.hand_scale(right_hand))
             screen_x, screen_y = self.mapper.map_to_screen(accel_x, accel_y)
 
-            # Probe live native Windows UI element under cursor to feed gravity basins
-            if (timestamp - self._last_accessibility_probe_time) > 0.040:
-                elem = self.live_inspector.get_element_rect_at_point(screen_x, screen_y)
-                if elem:
-                    target_id, el_l, el_t, el_r, el_b = elem
-                    self.magnetism.register_target(target_id, el_l, el_t, el_r, el_b)
-                self._last_accessibility_probe_time = timestamp
+            # Feed async UIAutomation worker without blocking the hot path
+            with self._uia_lock:
+                self._uia_target_point = (screen_x, screen_y)
 
             # Sub-Pixel UI Magnetism (Apple visionOS gravitational attraction)
             screen_x, screen_y, locked_target = self.magnetism.apply_magnetism(
@@ -571,19 +438,6 @@ class SpatialOrchestrator:
             if locked_target and locked_target != self._last_locked_ui_target:
                 self.haptics.trigger(HapticCue.SNAP_PING)
             self._last_locked_ui_target = locked_target
-
-            # 1000 Hz Hermite Spline supersampling
-            with self._hermite_lock:
-                self.hermite_spline.add_waypoint(screen_x, screen_y, timestamp=timestamp)
-            self._hermite_last_waypoint_time = timestamp
-
-            # Sub-millisecond ML Gesture Classification telemetry
-            try:
-                ml_cls, ml_conf = self.ml_classifier.predict(right_hand.points)
-                result_summary["ml_gesture"] = ml_cls
-                result_summary["ml_confidence"] = round(float(ml_conf), 3)
-            except Exception:
-                pass
 
             result_summary["cursor_pos"] = (screen_x, screen_y)
             result_summary["magnetic_lock"] = locked_target
@@ -608,7 +462,7 @@ class SpatialOrchestrator:
                     self.haptics.trigger(HapticCue.SCROLL_RATCHET)
                     result_summary["action_executed"] = f"KINETIC_SCROLL_{scroll_steps}"
 
-                # Only move cursor when not actively two-finger scrolling
+                # Move cursor when not actively two-finger scrolling
                 self.kernel.move_cursor(screen_x, screen_y)
 
             # AirCanvas Real-Time Inking & Laser Reticle
@@ -617,7 +471,7 @@ class SpatialOrchestrator:
                 self.air_canvas.update_cursor(screen_x, screen_y, is_drawing_down=is_draw_down)
 
             # Bimanual Spatial Zoom (Ctrl + Wheel)
-            if left_hand is not None:
+            if left_hand is not None and not action_state.get("is_pinching"):
                 zoom_steps = self.zoom_ctrl.update(right_hand, left_hand, timestamp=timestamp)
                 if zoom_steps != 0:
                     self.kernel.zoom(zoom_steps)
@@ -625,21 +479,24 @@ class SpatialOrchestrator:
             else:
                 self.zoom_ctrl.reset()
 
-            # 3-Finger Fluid Desktop & Mission Control Swipes
-            swipe = self.swipe_detector.update(right_hand, timestamp=timestamp)
-            if swipe:
-                if swipe == "SWIPE_UP":
-                    self.kernel.hotkey(VirtualKey.VK_LWIN, VirtualKey.VK_TAB)
-                    result_summary["action_executed"] = "TASK_VIEW"
-                elif swipe == "SWIPE_DOWN":
-                    self.kernel.hotkey(VirtualKey.VK_LWIN, VirtualKey.VK_D)
-                    result_summary["action_executed"] = "SHOW_DESKTOP"
-                elif swipe == "SWIPE_LEFT":
-                    self.kernel.hotkey(VirtualKey.VK_LWIN, VirtualKey.VK_CONTROL, VirtualKey.VK_LEFT)
-                    result_summary["action_executed"] = "DESKTOP_PREV"
-                elif swipe == "SWIPE_RIGHT":
-                    self.kernel.hotkey(VirtualKey.VK_LWIN, VirtualKey.VK_CONTROL, VirtualKey.VK_RIGHT)
-                    result_summary["action_executed"] = "DESKTOP_NEXT"
+            # 3-Finger Fluid Desktop & Mission Control Swipes (only when not pinching/fist/scrolling)
+            if not is_scroll and not action_state.get("is_fist") and not action_state.get("is_pinching"):
+                swipe = self.swipe_detector.update(right_hand, timestamp=timestamp)
+                if swipe:
+                    if swipe == "SWIPE_UP":
+                        self.kernel.hotkey(VirtualKey.VK_LWIN, VirtualKey.VK_TAB)
+                        result_summary["action_executed"] = "TASK_VIEW"
+                    elif swipe == "SWIPE_DOWN":
+                        self.kernel.hotkey(VirtualKey.VK_LWIN, VirtualKey.VK_D)
+                        result_summary["action_executed"] = "SHOW_DESKTOP"
+                    elif swipe == "SWIPE_LEFT":
+                        self.kernel.hotkey(VirtualKey.VK_LWIN, VirtualKey.VK_CONTROL, VirtualKey.VK_LEFT)
+                        result_summary["action_executed"] = "DESKTOP_PREV"
+                    elif swipe == "SWIPE_RIGHT":
+                        self.kernel.hotkey(VirtualKey.VK_LWIN, VirtualKey.VK_CONTROL, VirtualKey.VK_RIGHT)
+                        result_summary["action_executed"] = "DESKTOP_NEXT"
+            else:
+                self.swipe_detector.reset()
 
             # Continuous Media Scalar Control (Volume)
             if left_mode == HandMode.MEDIA_CONTROL:
@@ -689,10 +546,12 @@ class SpatialOrchestrator:
                     self.kernel.hotkey(VirtualKey.VK_LWIN, VirtualKey.VK_CONTROL, VirtualKey.VK_RIGHT)
                     result_summary["action_executed"] = "DESKTOP_NEXT"
                 elif left_mode == HandMode.MEDIA_CONTROL:
-                    # In continuous volume mode, pinch adjusts volume scalar without injecting synthetic mouse click
                     pass
                 else:
-                    self.kernel.click(left=True)
+                    # Seamless physical mouse semantics: press down on confirm, release on unpinch
+                    # (avoids firing a duplicate click before drag-and-drop!)
+                    self._pinch_mouse_is_down = True
+                    self.kernel.mouse_down(left=True)
                     result_summary["action_executed"] = "MOUSE_LEFT_CLICK"
 
             elif action_state["right_click_event"] == "RIGHT_CLICK":
@@ -703,13 +562,18 @@ class SpatialOrchestrator:
             # Pinch-and-Hold Drag-and-Drop / Text Selection (strict down/up symmetry)
             pinch_hold_ev = action_state.get("pinch_hold_event")
             if pinch_hold_ev == "PINCH_DOWN" and left_mode == HandMode.POINTER_NAV:
-                self._pinch_mouse_is_down = True
-                self.kernel.mouse_down(left=True)
+                if not self._pinch_mouse_is_down:
+                    self._pinch_mouse_is_down = True
+                    self.kernel.mouse_down(left=True)
                 result_summary["action_executed"] = "MOUSE_PINCH_HOLD_START"
             elif pinch_hold_ev == "PINCH_UP" and self._pinch_mouse_is_down:
                 self._pinch_mouse_is_down = False
                 self.kernel.mouse_up(left=True)
                 result_summary["action_executed"] = "MOUSE_PINCH_HOLD_END"
+            elif not action_state.get("is_pinching") and self._pinch_mouse_is_down:
+                # Normal quick tap release before hold_threshold_seconds
+                self._pinch_mouse_is_down = False
+                self.kernel.mouse_up(left=True)
 
             # Check Custom Few-Shot Gestures (e.g. Media, Hotkey, Screenshot)
             if (
@@ -720,14 +584,13 @@ class SpatialOrchestrator:
             ):
                 custom_match = self.custom_engine.classify(right_hand)
                 if custom_match is not None:
-                    c_name, c_sim, c_meta = custom_match
+                    c_name, _c_sim, c_meta = custom_match
                     if c_name == self.last_custom_gesture_name:
                         self.custom_gesture_streak += 1
                     else:
                         self.custom_gesture_streak = 1
                         self.last_custom_gesture_name = c_name
 
-                    # 3 confirmed consecutive frames and debounce cooldown
                     if self.custom_gesture_streak >= 3 and (timestamp - self.last_custom_gesture_time) > 0.8:
                         action_type = c_meta.get("action", "HOTKEY")
                         action_param = c_meta.get("action_param")

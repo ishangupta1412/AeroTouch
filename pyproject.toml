@@ -46,6 +46,8 @@ dependencies = [
     "pycaw>=20240210",
     "screen-brightness-control>=0.23.0",
     "mss>=9.0.0",
+    "pillow>=10.0.0",
+    "pywin32>=306",
 ]
 
 [project.urls]
@@ -55,4 +57,4 @@ Issues = "https://github.com/ishangupta1412/AeroTouch/issues"
 LinkedIn = "https://www.linkedin.com/in/ishan14md?utm_source=share_via&utm_content=profile&utm_medium=member_android"
 
 [project.scripts]
-aerotouch = "src.main:run_aerotouch"
+aerotouch = "src.main:main"

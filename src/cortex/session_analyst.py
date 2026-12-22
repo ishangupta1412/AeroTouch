@@ -106,6 +106,8 @@ class SessionAnalyst:
         mid_pinch_dists: List[float] = []
         click_count = 0
         right_click_count = 0
+        fist_drag_count = 0
+        near_miss_count = 0
         frame_count = 0
         duration = 0.0
 
@@ -134,6 +136,10 @@ class SessionAnalyst:
                         click_count += 1
                     elif "RIGHT_CLICK" in action:
                         right_click_count += 1
+                    elif action == "WINDOW_DRAG_START":
+                        fist_drag_count += 1
+                    if 0.36 <= pd <= 0.45 and not entry.get("is_pinching", False):
+                        near_miss_count += 1
 
         except Exception:
             return None
@@ -147,6 +153,8 @@ class SessionAnalyst:
             "duration_seconds": duration,
             "left_clicks": click_count,
             "right_clicks": right_click_count,
+            "fist_drags": fist_drag_count,
+            "near_miss_pinches": near_miss_count,
             "clicks_per_minute": round(click_count / max(duration / 60, 0.01), 2),
         }
 
@@ -268,15 +276,19 @@ class SessionAnalyst:
         return None
 
     def _apply_recommendations(self, profile: Dict[str, Any], recs: Dict[str, Any]) -> Dict[str, Any]:
-        """Applies Qwen's recommended parameter changes with safety clamping."""
+        """Applies Qwen's recommended parameter changes with safety clamping from unified config."""
+        from src.core.config import PARAM_BOUNDS
         bounds = {
-            "pinch_threshold": (0.20, 0.42),
-            "release_threshold": (0.32, 0.55),
-            "debounce_seconds": (0.10, 0.40),
-            "confirm_frames": (1, 4),
-            "deadband": (0.001, 0.008),
-            "min_cutoff": (0.02, 0.15),
-            "beta": (0.5, 3.0),
+            k: PARAM_BOUNDS[k]
+            for k in (
+                "pinch_threshold",
+                "release_threshold",
+                "debounce_seconds",
+                "confirm_frames",
+                "deadband",
+                "min_cutoff",
+                "beta",
+            )
         }
 
         for key, (lo, hi) in bounds.items():

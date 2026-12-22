@@ -145,12 +145,33 @@ class AppPresetEngine:
         return self.get_active_preset()
 
     def update_active_window(self) -> AppPreset:
-        """Queries the active Win32 foreground window title and updates the preset."""
+        """
+        Queries the active Win32 foreground window process executable (e.g. chrome.exe, code.exe)
+        and falls back to window title if process lookup is restricted by UIPI.
+        """
         try:
             import ctypes
+            from ctypes import wintypes
+
             user32 = ctypes.windll.user32
+            kernel32 = ctypes.windll.kernel32
             hwnd = user32.GetForegroundWindow()
             if hwnd:
+                pid = wintypes.DWORD()
+                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                if pid.value:
+                    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+                    h_proc = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value)
+                    if h_proc:
+                        try:
+                            exe_buf = ctypes.create_unicode_buffer(512)
+                            size = wintypes.DWORD(512)
+                            if kernel32.QueryFullProcessImageNameW(h_proc, 0, exe_buf, ctypes.byref(size)):
+                                if exe_buf.value:
+                                    return self.update_from_process(exe_buf.value)
+                        finally:
+                            kernel32.CloseHandle(h_proc)
+
                 buf = ctypes.create_unicode_buffer(512)
                 user32.GetWindowTextW(hwnd, buf, 512)
                 if buf.value:

@@ -27,6 +27,8 @@ class SessionTelemetryLogger:
         self.frame_count: int = 0
         self.click_count: int = 0
         self.right_click_count: int = 0
+        self.fist_drag_count: int = 0
+        self.near_miss_pinches: int = 0
         self.false_positive_candidates: int = 0
         self.session_start: float = time.perf_counter()
 
@@ -49,11 +51,18 @@ class SessionTelemetryLogger:
         }
 
         if action_state:
-            entry["pinch_dist"] = round(action_state.get("pinch_distance", -1), 4)
-            entry["mid_pinch_dist"] = round(action_state.get("middle_pinch_distance", -1), 4)
+            pd = action_state.get("pinch_distance", -1)
+            mpd = action_state.get("middle_pinch_distance", -1)
+            entry["pinch_dist"] = round(pd, 4)
+            entry["mid_pinch_dist"] = round(mpd, 4)
             entry["is_pinching"] = action_state.get("is_pinching", False)
+            entry["is_fist"] = action_state.get("is_fist", False)
+            if action_state.get("fist_event"):
+                entry["fist_event"] = action_state["fist_event"]
             entry["cursor_x"] = round(action_state.get("cursor_x", 0), 5)
             entry["cursor_y"] = round(action_state.get("cursor_y", 0), 5)
+            if 0.36 <= pd <= 0.45 and not action_state.get("is_pinching", False):
+                self.near_miss_pinches += 1
 
         if cursor_pos:
             entry["screen_x"] = cursor_pos[0]
@@ -65,6 +74,8 @@ class SessionTelemetryLogger:
                 self.click_count += 1
             elif "RIGHT_CLICK" in action_executed:
                 self.right_click_count += 1
+            elif action_executed == "WINDOW_DRAG_START":
+                self.fist_drag_count += 1
 
         # Only write frames with meaningful data (skip empty/no-hand frames to save disk)
         if action_state or action_executed:
@@ -80,6 +91,8 @@ class SessionTelemetryLogger:
             "avg_fps": round(self.frame_count / max(elapsed, 0.001), 1),
             "left_clicks": self.click_count,
             "right_clicks": self.right_click_count,
+            "fist_drags": self.fist_drag_count,
+            "near_miss_pinches": self.near_miss_pinches,
         }
 
     def close(self):

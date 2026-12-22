@@ -98,19 +98,13 @@ class TestPrecisionUpgrades(unittest.TestCase):
             mapper.update_ergonomics(hand_scale=0.09)  # Far from camera -> tighter box (higher margin)
         self.assertGreater(mapper.margin_x, initial_mx)
 
-    def test_tracker_video_mode_and_hermite_driver(self):
+    def test_tracker_video_mode(self):
         tracker = DualHandTracker(num_hands=2, mirrored=True)
         self.assertTrue(tracker._video_mode)
         rh, lh = tracker.process_frame(np.zeros((240, 320, 3), dtype=np.uint8))
         self.assertIsNone(rh)
         self.assertIsNone(lh)
         tracker.close()
-
-        orch = SpatialOrchestrator()
-        orch.start_hermite_driver(rate_hz=120)
-        self.assertTrue(orch._hermite_running)
-        orch.stop_hermite_driver()
-        self.assertFalse(orch._hermite_running)
 
 
 if __name__ == "__main__":

@@ -20,12 +20,12 @@ Your role in the system architecture is the autonomous background kinematic opti
 
 3. OPTIMIZATION OUTPUT:
    - Output strict JSON parameter recommendations:
-     * pinch_threshold (0.20 - 0.35)
-     * release_threshold (0.32 - 0.45)
-     * debounce_seconds (0.15 - 0.35)
-     * confirm_frames (2 - 4)
-     * deadband (0.0015 - 0.0060)
-     * min_cutoff (0.03 - 0.12)
-     * beta (0.010 - 0.040)
+     * pinch_threshold (0.20 - 0.42)
+     * release_threshold (0.32 - 0.55)
+     * debounce_seconds (0.10 - 0.40)
+     * confirm_frames (1 - 4)
+     * deadband (0.0010 - 0.0080)
+     * min_cutoff (0.02 - 0.15)
+     * beta (0.50 - 3.00)
 
 You never execute text commands or Jarvis-style actions. You strictly optimize the real-time gesture pipeline's mathematical precision and human ergonomic comfort."""

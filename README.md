@@ -74,26 +74,38 @@ Traditional webcam-based gesture controllers fail in daily use for four reasons:
 
 ## System Architecture
 
-```
-  CAP_DSHOW Camera ──> [AsyncCameraCapture (Condition)] ──> [Hysteresis Gamma LUT]
-                                                                      │
-                                                                      ▼
-                                                    [MediaPipe HandLandmarker VIDEO]
-                                                    (21 Image + 3D World Landmarks)
-                                                                      │
-                                                                      ▼
-                                                     [BimanualEngine State Machine]
-                                                     (Pad Pinch + 120ms Rollback + 2F Hysteresis)
-                                                                      │
-                                                                      ▼
-                                                    [1-Euro Deadband ──> Velocity CD Gain]
-                                                                      │
-                                                                      ▼
-  [AeroTouchUIAWorker (COM MTA)] ──(locked targets)──> [UIMagnetismEngine + ScreenSpaceMapper]
-                                                                      │
-                                                                      ▼
-                                                      [Win32KernelBridge (64-bit ctypes)]
-                                                      (Per-Monitor v2 DPI, Send/Mouse/Key Input)
+```mermaid
+flowchart TB
+    subgraph L1["1. Vision & Capture Layer (60 FPS)"]
+        CAM["Webcam Feed (CAP_DSHOW)"] --> AC["AsyncCameraCapture (threading.Condition)"]
+        AC --> NV["AdaptiveNightVisionEnhancer (Hysteresis Gamma LUT)"]
+        NV --> MP["DualHandTracker (MediaPipe VIDEO + 3D World Landmarks)"]
+    end
+
+    subgraph L2["2. Spatial Intelligence & Filtering Core"]
+        MP -->|"Right & Left HandLandmarks"| ENG["BimanualEngine FSM (Pad Pinch, 120ms Rollback, 2F Hysteresis)"]
+        ENG -->|"Cursor & Mode Events"| OEF["PrecisionSpatialFilter2D (1€ Filter + Deadband)"]
+        OEF --> BAL["PointerBallistics (Velocity CD-Gain) & ScreenSpaceMapper"]
+        ENG -->|"Mode & Pinch"| SVC["KineticScroll / FluidSwipe / BimanualZoom / WindowDragger"]
+    end
+
+    subgraph L3["3. Async OS Bridge & Native Overlays"]
+        BAL --> MAG["UIMagnetismEngine (Thread-Safe Gravity Basins)"]
+        UIA["AeroTouchUIAWorker (COM MTA ElementFromPoint)"] -.->|"Locked UI Rects"| MAG
+        MAG --> WIN["Win32KernelBridge (64-bit ctypes, Per-Monitor v2 DPI)"]
+        SVC --> WIN
+        ENG --> HAP["AudioHapticsEngine (44.1 kHz PCM) & Core Audio"]
+        WIN --> UI["Shared Tk Host (Dynamic Island, Cursor Halo, AirCanvas, Orb)"]
+    end
+
+    subgraph L4["4. Calibration, Config & Cortex Loop"]
+        CFG["Unified Config (config.toml + user_profile.json)"] -.-> ENG
+        CFG -.-> OEF
+        CAL["5s PersonalCalibrationWizard (--calibrate)"] --> CFG
+        ENG --> LOG["SessionTelemetryLogger (JSONL)"]
+        LOG -->|"Opt-in (--auto-tune)"| QWEN["Qwen SessionAnalyst (Ollama)"]
+        QWEN --> CFG
+    end
 ```
 
 ---

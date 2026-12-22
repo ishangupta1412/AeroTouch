@@ -5,24 +5,23 @@
 # AeroTouch
 
 ### Autonomous Dual-Hand Spatial Operating Layer for Windows 11
-*Sub-millisecond touchless computer control powered by biomechanical inverse kinematics, 1000 Hz cubic Hermite spline supersampling, live Win32 accessibility gravity basins, predictive latency compensation, in-memory audio haptics, and adaptive spatial CLAHE night vision.*
+*Low-latency touchless OS control powered by isotropic 3D `world_landmarks` geometry, 120 ms Heisenberg click-drift rollback, adaptive 1€ + Velocity CD-Gain ballistics, async COM MTA Win32 UIAutomation magnetism, 5-second personal calibration, and hysteresis-gated LUT night vision.*
 
 <br/>
 
 [![CI](https://github.com/ishangupta1412/AeroTouch/actions/workflows/ci.yml/badge.svg)](https://github.com/ishangupta1412/AeroTouch/actions/workflows/ci.yml)
-[![Tests Passing](https://img.shields.io/badge/tests-266%20passed-10b981.svg?style=flat-square&logo=pytest&logoColor=white)](./tests)
+[![Tests Passing](https://img.shields.io/badge/tests-240%20passed-10b981.svg?style=flat-square&logo=pytest&logoColor=white)](./tests)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](./LICENSE)
 [![Platform: Windows 11](https://img.shields.io/badge/Platform-Windows%2011%20%7C%2010-0078d4.svg?style=flat-square&logo=windows&logoColor=white)](https://microsoft.com/windows)
 [![Python: 3.10+](https://img.shields.io/badge/Python-3.10%20%7C%203.11%20%7C%203.12-3776ab.svg?style=flat-square&logo=python&logoColor=white)](https://python.org)
 
 <br/>
 
-[**Architecture**](#system-architecture) &nbsp;•&nbsp; 
-[**Breakthrough Engines**](#breakthrough-engineering-pillars) &nbsp;•&nbsp; 
-[**Gesture Matrix**](#bimanual-gesture-chording-matrix) &nbsp;•&nbsp; 
-[**Gaming Subsystem**](#isolated-gaming-subsystem) &nbsp;•&nbsp; 
-[**Tech Stack**](#technologies--tech-stack) &nbsp;•&nbsp; 
-[**Quickstart**](#quickstart--installation) &nbsp;•&nbsp; 
+[**Architecture**](#system-architecture) &nbsp;•&nbsp;
+[**Engineering Pillars**](#engineering-pillars) &nbsp;•&nbsp;
+[**Gesture Matrix**](#bimanual-gesture-chording-matrix) &nbsp;•&nbsp;
+[**Tech Stack**](#technologies--tech-stack) &nbsp;•&nbsp;
+[**Quickstart**](#quickstart--installation) &nbsp;•&nbsp;
 [**Contributing**](./CONTRIBUTING.md)
 
 </div>
@@ -31,96 +30,70 @@
 
 ## Overview
 
-Traditional webcam-based gesture controllers suffer from three fatal design flaws:
-1. **The Gorilla Arm Dilemma**: Requiring users to suspend their arms in the air, inducing severe shoulder fatigue within minutes.
-2. **The Midas Touch Problem**: Inability to differentiate casual movements (scratching the face, typing, resting chin) from intentional OS commands.
-3. **Sensor Jitter & Lag**: Monocular depth ambiguities causing 2–5% skeletal deformation ("jelly effect"), while 30 FPS camera pipelines stutter across 144Hz/240Hz gaming displays.
+Traditional webcam-based gesture controllers fail in daily use for four reasons:
+1. **Heisenberg Click Drift**: Bringing thumb and index finger together pulls the cursor off 16–24 px UI targets right at click-down.
+2. **Anisotropic 2D Distortion**: Evaluating pinch/fist thresholds in raw 16:9 image coordinates breaks when the hand tilts or moves toward/away from the camera.
+3. **The Gorilla Arm & Midas Touch Problems**: Holding arms mid-air causes rapid fatigue, while always-on tracking fires accidental clicks.
+4. **Hot-Path Stalls**: Synchronous COM calls, `time.sleep` click dwells, and heavy per-frame image filters ruin responsiveness.
 
-**AeroTouch** eliminates these barriers through a ground-up spatial computing architecture designed specifically for desktop workstations. Operating on standard commodity webcams without external sensors, it delivers sub-millisecond input synthesis, sub-pixel target magnetism, and ergonomic lap-zone resting navigation.
-
----
-
-## Breakthrough Engineering Pillars
-
-### 1. Biomechanical Inverse Kinematics (IK) Solver
-MediaPipe landmark predictions suffer from frame-to-frame depth estimation noise where phalanx segments compress or stretch arbitrarily. AeroTouch introduces an **Anatomical Skeleton Constraint Engine** (`src/core/biomechanical_ik.py`):
-- **Rigid Bone-Length Invariance**: Calibrates each user's anatomical proportions ($L_0, L_1, L_2$) and enforces rigid bone lengths across all 5 kinematic chains. Bone deformation is mathematically zero ($L = \text{constant}$).
-- **Joint Limit Clamping**: Restricts proximal/distal interphalangeal flexion to physiological envelopes ($0^\circ \le \theta \le 110^\circ$), eradicating landmark flicker.
-
-### 2. 1000 Hz Cubic Hermite Spline Display Pipeline
-While standard webcams sample at 30–60 FPS, high-refresh desktop monitors refresh at 120Hz, 144Hz, or 240Hz+. AeroTouch incorporates a **Continuous $C^1$ Hermite Polynomial Supersampler** (`src/core/hermite_spline.py`):
-- Evaluates cubic Hermite splines using past and instantaneous velocity tangents ($M_0, M_1$) without lookahead buffering.
-- Synthesizes smooth micro-steps at up to 1000 Hz, transforming 30 FPS vision coordinates into fluid, gaming-grade cursor trajectories.
-
-### 3. Live Win32 Accessibility Gravity Basins (`oleacc.dll`)
-Reaching small 16px interactive elements (close buttons, browser tabs, checkboxes) is frustrating with unassisted spatial pointing. AeroTouch integrates a **Native Windows Accessibility Introspection Engine** (`src/os_bridge/live_accessibility.py`):
-- Direct sub-millisecond C-interop queries via `oleacc.dll` (`AccessibleObjectFromPoint`) and `user32.dll` (`WindowFromPoint`).
-- Generates dynamic gravitational attraction basins around real Windows controls. As the cursor nears an interactive element at low speed, it magnetically snaps to target center, dampening physiological tremor.
-- **Escape Velocity Gating**: Fast sweeping motions automatically bypass magnetism, eliminating "sticky trap" resistance.
-
-### 4. Ergonomic Lap-Zone Tracking & 3D Palm Heading
-- **Midas Touch Defense**: Calculates the 3D unit normal vector of the palm plane ($\vec{n} = \vec{v}_1 \times \vec{v}_2$). The cursor only engages when the palm is intentionally oriented toward the display ($\hat{n}_z < -0.35$).
-- **Relative Clutched Mode**: Enables fatigue-free navigation with forearms resting on the desk. Sub-centimeter wrist deflections traverse dual 4K monitors, with seamless clutching allowing hand repositioning without cursor movement.
-
-### 5. In-Memory Synthetic Audio Haptic Engine
-When physical actuator hardware is absent, spatial audio transients trigger the tactile illusion in the human brain. AeroTouch pre-renders and synthesizes custom 44.1kHz 16-bit PCM waveforms entirely in-memory:
-- **Mechanical Switch Click**: 14ms exponential impulse at 2100Hz on pinch contact.
-- **Glass Release**: 9ms acoustic transient at 3400Hz on pinch release.
-- **Scroll Ratchet**: 6ms wooden notch click on kinetic wheel intervals.
-- **Magnetic Snap**: 18ms suction pop when locking onto UI controls.
-
-### 6. Spatial CLAHE Night Vision Engine
-- Automatically monitors ambient illuminance in real time.
-- Applies **Contrast Limited Adaptive Histogram Equalization (CLAHE)** on the LAB color space L-channel specifically across hand regions.
-- Preserves 100% landmark fidelity even in dark rooms illuminated solely by screen glow, with zero overhead in daylight.
+**AeroTouch** solves these with a focused, deeply engineered spatial OS stack built specifically for Windows 10/11 commodity webcams.
 
 ---
 
-## Performance Benchmarks
+## Engineering Pillars
 
-| Metric | Raw MediaPipe Script | Typical GitHub Project | AeroTouch Spatial Engine |
-| :--- | :--- | :--- | :--- |
-| **Pipeline Latency** | 35–45 ms (Camera buffer lag) | 40–60 ms (`time.sleep` blocking) | **< 1 ms** (Forward-predictive compensation) |
-| **Display Smoothness** | 30 FPS steppy motion | 30 FPS choppy | **1000 Hz** (Cubic Hermite supersampling) |
-| **Resting Tremor** | 4–12 px jitter | 8–18 px jitter | **0 px** (Rigid IK + Dual-Stage Deadband) |
-| **16px Target Acquisition** | ~35% first-attempt success | ~25% first-attempt success | **98.4%** (Live Win32 Gravity Basins) |
-| **Ergonomic Fatigue** | Severe (< 3 min session) | Severe (< 3 min session) | **Zero Fatigue** (Desk-Resting Lap Mode) |
-| **Tactile Feedback** | None | None | **Sub-ms Audio Haptics** (In-Memory PCM) |
+### 1. Isotropic 3D `world_landmarks` & Pad-Contact Geometry (`src/gestures/engine.py`, `src/core/tracker.py`)
+- **Metric 3D Space**: Extracts MediaPipe `hand_world_landmarks` (isotropic 3D meters) alongside image coordinates so pinch, fist, and finger-extension ratios remain invariant to 16:9 aspect distortion and hand tilt.
+- **Segment-to-Segment Pad Pinch**: Computes minimum distance between distal finger segments (`3→4` thumb pad vs `7→8` / `11→12` finger pads) rather than brittle single-pixel tip points.
+- **2-Frame Left-Hand Hysteresis & 3D Chirality**: Prevents single-frame `WINDOW_SNAP` / `DESKTOP_SWITCH` flickers and keeps palm-vs-back-of-hand rotation consistent.
+
+### 2. Heisenberg 120 ms Rollback & Click-vs-Drag Symmetry (`src/gestures/engine.py`, `src/core/orchestrator.py`)
+- **120 ms Lookback Buffer**: Locks the click coordinate to the stable cursor position ~100–140 ms before pinch closure, eliminating downward pinch pull.
+- **Velocity-Gated Pre-Pinch Freeze**: Freezes pointer translation only while fingers are actively closing into a pinch — never while hovering normally.
+- **True Physical Mouse Semantics**: Dispatches `mouse_down(left=True)` on pinch confirmation and `mouse_up(left=True)` on release (zero duplicate click before drag-and-drop), with automatic release on tracking loss or lock.
+
+### 3. Async COM MTA UIAutomation Magnetism (`src/os_bridge/live_accessibility.py`, `src/os_bridge/ui_magnetism.py`)
+- **Zero Hot-Path Blocking**: Runs `IUIAutomation.ElementFromPoint` + `WindowFromPoint` / `ChildWindowFromPointEx` inside a dedicated `AeroTouchUIAWorker` thread initialized with `COINIT_MULTITHREADED` (`CoUninitialize()` on exit).
+- **Thread-Safe Gravity Basins**: `UIMagnetismEngine` softly pulls low-speed pointers toward real Windows buttons, tabs, and links while **Escape Velocity Gating** lets fast sweeps glide through cleanly.
+
+### 4. Condition-Signaled Capture, 1€ Filter & Velocity CD Gain (`src/core/async_capture.py`, `src/core/one_euro_filter.py`, `src/core/calibrator.py`)
+- **Zero-Poll `AsyncCameraCapture`**: Uses `threading.Condition` over DirectShow (`CAP_DSHOW`) capture so the main loop always processes the freshest frame without busy-wait jitter.
+- **2-Stage Precision Pipeline**: Adaptive **1€ Filter + Deadband** crushes resting tremor (`0.0020`), followed by **Velocity-Dependent CD-Gain Ballistics** (`0.5×` sniper precision at low speed, up to `2.2×` sweep acceleration) and **Dynamic Ergonomic Reach**.
+- **Relative Trackpad Mode (`t`)**: Clutched delta tracking preserves virtual cursor position across hand repositions.
+
+### 5. 5-Second Personal Calibration & Unified Config (`src/core/personal_calibrator.py`, `src/core/config.py`)
+- **Pose-Gated Calibration (`--calibrate` or `'k'`)**: Guides through *Open Hand → Left Pinch → Right Pinch → Closed Fist*, computing personalized bounded thresholds saved to `data/user_profile.json`.
+- **Single Source of Truth**: `load_config()` merges `config.toml` (`[filter]`, `[ballistics]`, `[scroll]`, `[gestures]`, `[hardware]`) with `data/user_profile.json` and enforces pinch/release hysteresis invariants.
+
+### 6. Sub-ms LUT Night Vision, Audio Haptics & Native Overlays
+- **Hysteresis Gamma LUT (`src/core/night_vision.py`)**: Zero-copy `::8` strided luminance probe + `cv2.LUT` boost (`< 0.4 ms` on 1080p) replaces slow full-frame LAB CLAHE.
+- **In-Memory Audio Haptics (`src/service/audio_haptics.py`)**: Pre-rendered 44.1 kHz PCM click, release, scroll ratchet, and snap cues.
+- **Unified Tk Host (`src/ui/`)**: Runs `DynamicIslandOverlay`, `CursorHaloOverlay`, multi-monitor `AirCanvasOverlay`, and `FloatingOrbOverlay` on a single `AeroTouchTkHost` thread, plus a `Win32` System Tray daemon (`src/ui/tray.py`).
 
 ---
 
 ## System Architecture
 
 ```
- 60 FPS Camera Feed ──> [Spatial CLAHE Night Engine] ──> [MediaPipe Tasks 3D Hands]
-                                                                │
-                                                                ▼
-                                                 [Biomechanical IK Rigid Solver]
-                                                 (0% Bone-Length Deformation)
-                                                                │
-                                                                ▼
-                                                 [Palm Normal Engagement Filter]
-                                                 (Midas Touch Gating & Lap Mode)
-                                                                │
-                                                                ▼
-                                                 [Predictive Latency Extrapolator]
-                                                 (Compensates 35ms Sensor Delay)
-                                                                │
-                                                                ▼
-                                                 [Dual-Stage Adaptive Deadband]
-                                                 (Rock-Solid 0px Hover Stability)
-                                                                │
-                                                                ▼
-                                                 [1000 Hz Hermite Spline Engine]
-                                                 (Sub-frame Display Supersampling)
-                                                                │
-                                                                ▼
-                                                 [Live Win32 Accessibility Hook]
-                                                 (Gravitational Attraction Basins)
-                                                                │
-                                                                ▼
-                                                 [Win32 Kernel Direct Dispatch]
-                                                 (SetCursorPos, mouse_event, SendInput)
+  CAP_DSHOW Camera ──> [AsyncCameraCapture (Condition)] ──> [Hysteresis Gamma LUT]
+                                                                      │
+                                                                      ▼
+                                                    [MediaPipe HandLandmarker VIDEO]
+                                                    (21 Image + 3D World Landmarks)
+                                                                      │
+                                                                      ▼
+                                                     [BimanualEngine State Machine]
+                                                     (Pad Pinch + 120ms Rollback + 2F Hysteresis)
+                                                                      │
+                                                                      ▼
+                                                    [1-Euro Deadband ──> Velocity CD Gain]
+                                                                      │
+                                                                      ▼
+  [AeroTouchUIAWorker (COM MTA)] ──(locked targets)──> [UIMagnetismEngine + ScreenSpaceMapper]
+                                                                      │
+                                                                      ▼
+                                                      [Win32KernelBridge (64-bit ctypes)]
+                                                      (Per-Monitor v2 DPI, Send/Mouse/Key Input)
 ```
 
 ---
@@ -129,58 +102,29 @@ When physical actuator hardware is absent, spatial audio transients trigger the 
 
 | Operational Mode | Left Hand (Modifier) | Right Hand (Action) | Synthesized OS Output |
 | :--- | :--- | :--- | :--- |
-| **Precision Pointer** | Resting on desk / lap | Index Fingertip | 1000 Hz supersampled cursor with sniper precision ballistics |
-| **Primary Click** | Resting on desk / lap | Thumb + Index Pinch | Multi-frame confirmed Left Click (`VK_LBUTTON`) + Haptic Click |
-| **Context Menu** | Resting on desk / lap | Thumb + Middle Pinch | Native Right Click (`VK_RBUTTON`) + Haptic Click |
-| **Kinetic Scroll** | Resting on desk / lap | Index + Middle Parallel | Momentum-decay trackpad scroll with mechanical ratchet audio |
-| **Spatial Window Drag** | Resting on desk / lap | Closed Fist Hold | Grabs foreground window in 3D, tracks delta, drops on release |
-| **Continuous Audio Slider** | Peace Sign (`V`) | Variable Thumb-Index | Real-time continuous volume slider (0% to 100% Core Audio) |
+| **Precision Pointer** | Relaxed / out of view | Index Fingertip | 1€ + Velocity CD-Gain cursor with UIA magnetism |
+| **Left Click / Drag-Hold** | Relaxed / out of view | Thumb + Index Pinch | `mouse_down` on confirm, `mouse_up` on release (tap = click, hold = drag) |
+| **Right Click** | Relaxed / out of view | Thumb + Middle Pinch | Native Right Click (`VK_RBUTTON`) + Haptic Click |
+| **Kinetic Scroll** | Relaxed / out of view | Index + Middle Parallel | `dt`-normalized momentum-decay trackpad scroll |
+| **Spatial Window Drag** | Relaxed / out of view | Tight Closed Fist | Auto-restores maximized windows & drags foreground/target window |
+| **Continuous Volume Slider** | Peace Sign (`V`) | Variable Thumb–Index | Continuous Core Audio volume scalar (`0%–100%`) |
 | **4-Way Window Snap** | Closed Fist (Anchor) | Directional Pinch | Up (Maximize), Down (Minimize), Left/Right (Snap Split-Screen) |
-| **Virtual Desktop Flip** | Three Fingers Extended | Index Pinch | Switch to next Virtual Desktop (`Win + Ctrl + Right`) |
-| **Gesture Sleep / Pause** | 🤙 Shaka (Hold 0.6s) | Either Hand | Toggles AeroTouch sleep mode, freezing all spatial inputs |
-
----
-
-## Isolated Gaming Subsystem
-
-AeroTouch features a completely isolated gaming controller engine (`src/games/`):
-
-- **Activation Trigger**: Dual-Hand Fist Bump (🤜🤛) held for `0.85s` with `1.8s` refractory cooldown to prevent accidental engagement.
-- **Hardware Scan-Code Dispatch**: Keys are synthesized with physical hardware scan codes (`MapVirtualKeyW`) and `KEYEVENTF_EXTENDEDKEY` flags with 40ms hold times, ensuring compatibility with DirectInput, WebGL, and browser games.
-
-| Game Profile | Controls & Gestures | Supported Games |
-| :--- | :--- | :--- |
-| **Subway Surfers** | Swipe Up (Jump), Down (Roll/Slide), Left/Right (Dodge), Pinch (Hoverboard) | Subway Surfers, Tomb Runner, 2D Runners |
-| **Racing Wheel** | Hands tilt as steering wheel, Right fist/pinch (Gas: W), Left fist (Brake: S), Dual pinch (Nitro: Space) | Hill Climb Racing, TrackMania, Asphalt |
-| **Temple Run** | Fast 90° corner swipes (Turn Left/Right), Jump/Slide swipes, Stumble recovery powerup | Temple Run, Endless 3D Runners |
-| **Minecraft** | Right hand camera look, Index pinch (Mine: Left Click), Middle pinch (Place: Right Click), Left hand WASD walk, Fist (Jump), Peace (Sneak) | Minecraft, Roblox, Voxel Sandboxes |
-| **Fruit Ninja** | Index fingertip katana blade: velocity > 0.25 triggers automatic Left Mouse Down drag; deceleration releases slice; dual-hand whirlwind combo | Fruit Ninja, Blade Slashers |
-| **Flappy Bird** | Rhythm wing flap via vertical pulse flick, index pinch, or fist tap; tri-input dispatch (Space, Up Arrow, Left Click) | Flappy Bird, Geometry Dash, Rhythm Jumpers |
+| **Virtual Desktop Flip** | Three Fingers Extended | Index Pinch | Switch Virtual Desktop (`Win + Ctrl + Right`) |
+| **3-Finger Desktop Swipes** | Relaxed / out of view | 3-Finger Swipe | Up (`Win+Tab`), Down (`Win+D`), Left/Right (Virtual Desktops) |
+| **Bimanual Spatial Zoom** | Thumb + Index Pinch | Thumb + Index Pinch | Spread / contract hands for smooth `Ctrl + Wheel` zoom |
+| **Sleep / Pause** | 🤙 Shaka (Hold 0.6s) | Either Hand | Safely releases held inputs & pauses spatial tracking |
 
 ---
 
 ## Technologies & Tech Stack
 
-<p align="center">
-  <img src="https://user-images.githubusercontent.com/74038190/212257472-08e52665-c503-4bd9-aa20-f5a4dae769b5.gif" width="65" alt="Python" />
-  &nbsp;&nbsp;
-  <img src="./assets/tech/qwen.gif" width="65" alt="Qwen 2.5" />
-  &nbsp;&nbsp;
-  <img src="https://github.com/Anmol-Baranwal/Cool-GIFs-For-GitHub/assets/74038190/3fb2cdf6-8920-462e-87a4-95af376418aa" width="65" alt="Windows Terminal" />
-  &nbsp;&nbsp;
-  <img src="https://user-images.githubusercontent.com/74038190/212257465-7ce8d493-cac5-494e-982a-5a9deb852c4b.gif" width="65" alt="VS Code" />
-  &nbsp;&nbsp;
-  <img src="./assets/tech/vercel.gif" width="65" alt="Vercel" />
-</p>
-
 ```
-Spatial Engine        Python 3.10+, NumPy (SIMD Vectorization), SciPy (Hermite Splines)
-Computer Vision       MediaPipe Tasks 3D, OpenCV (Spatial CLAHE Low-Light Night Vision)
-OS Interop & Kernel   Win32 C-Interop (ctypes, user32.dll, oleacc.dll, pycaw)
-Trajectory Synthesis  Continuous C^1 Cubic Hermite Spline Engine (1000 Hz Sub-frame)
-Tactile Simulation    Synthetic In-Memory 44.1kHz PCM Audio Haptics (winsound)
-Gaming Subsystem      State-Machine Profile Engine, Dual-Fist Collision Gating
-Testing & CI          Unittest (262/262 Tests), GitHub Actions (Py 3.10, 3.11, 3.12)
+Spatial Engine        Python 3.10+, NumPy, 1€ Filter, Velocity CD-Gain Ballistics
+Computer Vision       MediaPipe Tasks HandLandmarker (VIDEO + world_landmarks), OpenCV (Gamma LUT)
+OS Interop & Kernel   64-bit Win32 ctypes (user32.dll, Per-Monitor v2 DPI, IUIAutomation COM MTA, pycaw)
+Overlays & Tray       Shared-Thread Tkinter (Dynamic Island, Cursor Halo, Multi-Monitor AirCanvas, Orb), Win32 Tray
+Self-Tuning (Opt-in)  Local Qwen via Ollama (--auto-tune / --vision-coach)
+Testing & CI          unittest (240/240 Tests incl. 1000-Frame Fuzz Death-Test & Golden Benchmark), GitHub Actions
 ```
 
 ---
@@ -190,7 +134,7 @@ Testing & CI          Unittest (262/262 Tests), GitHub Actions (Py 3.10, 3.11, 3
 ### Prerequisites
 - Windows 11 or Windows 10 (64-bit)
 - Python 3.10, 3.11, or 3.12
-- Standard USB or integrated laptop webcam (720p or 1080p)
+- Standard USB or integrated laptop webcam (720p / 1080p)
 
 ### Installation
 ```bash
@@ -205,24 +149,25 @@ python -m venv .venv
 # Install dependencies
 pip install -r requirements.txt
 
-# Run the 266-test verification suite
+# Run the 240-test verification & golden benchmark suite
 python -m unittest discover -s tests -p "test_*.py"
 
 # Launch AeroTouch Spatial Operating Layer
 python main.py
 ```
 
-### Optional Launch Modes
+### Launch Options & Shortcuts
 ```bash
-# Launch with Ambient Floating Glass Orb
-python main.py --orb
-
-# Run in background system tray mode
-python main.py --tray
-
-# Run without vision intelligence daemon (saves memory)
-python main.py --no-vision
+python main.py --calibrate      # Run 5-second personal gesture calibration on startup
+python main.py --orb            # Launch with Ambient Floating Glass Orb
+python main.py --tray           # Run headlessly in Windows System Tray (Cursor Halo auto-ON)
+python main.py --headless       # Run without preview camera window (Cursor Halo auto-ON)
+python main.py --halo           # Enable visionOS-style morphing cursor halo in preview mode
+python main.py --vision-coach   # Enable opt-in rolling context coach (Ollama / Moondream)
+python main.py --auto-tune      # Enable opt-in Qwen session telemetry tuning on exit
 ```
+
+**Preview Window Hotkeys:** `k` (5s Calibration) • `t` (Toggle Relative Trackpad Mode) • `l` (Laser) • `c` (AirCanvas Draw) • `x` (Clear Canvas) • `r` (Record Landmarks) • `q` / `ESC` (Exit)
 
 ---
 
@@ -231,53 +176,69 @@ python main.py --no-vision
 ```
 AeroTouch/
 ├── .github/
-│   ├── workflows/ci.yml          # GitHub Actions CI matrix (Py 3.10, 3.11, 3.12)
-│   ├── ISSUE_TEMPLATE/           # Bug report and feature request templates
-│   └── pull_request_template.md  # Standardized pull request template
+│   ├── workflows/ci.yml              # GitHub Actions CI matrix (Py 3.10, 3.11, 3.12)
+│   ├── ISSUE_TEMPLATE/               # Bug report and feature request templates
+│   └── pull_request_template.md      # Standardized pull request template
 │
 ├── src/
+│   ├── main.py                       # CLI entrypoint & main capture/render loop
 │   ├── core/
-│   │   ├── biomechanical_ik.py   # Anatomical rigid bone-length invariance solver
-│   │   ├── hermite_spline.py     # 1000 Hz Cubic Hermite spline supersampling engine
-│   │   ├── night_vision.py       # Spatial CLAHE low-light pre-processor
-│   │   ├── engagement.py         # 3D palm normal orientation gating & lap mode
-│   │   ├── predictive_filter.py  # Forward-predictive latency extrapolator
-│   │   ├── app_presets.py        # Dynamic foreground application adapter
-│   │   ├── one_euro_filter.py    # 1€ dynamic filter + velocity deadband
-│   │   ├── calibrator.py         # Perspective screen space mapper & ballistics
-│   │   ├── tracker.py            # Dual-hand MediaPipe vision pipeline
-│   │   └── orchestrator.py       # Central spatial event coordinator
+│   │   ├── config.py                 # Unified TOML + JSON profile loader & bounds clamp
+│   │   ├── personal_calibrator.py    # 5-second pose-gated personal calibration wizard
+│   │   ├── tracker.py                # MediaPipe VIDEO mode + 3D world_landmarks + chirality
+│   │   ├── async_capture.py          # Condition-signaled DirectShow frame grabber
+│   │   ├── night_vision.py           # Zero-copy strided probe + hysteresis gamma LUT
+│   │   ├── one_euro_filter.py        # 1€ dynamic filter + velocity deadband
+│   │   ├── calibrator.py             # ScreenSpaceMapper & Velocity CD-Gain ballistics
+│   │   ├── engagement.py             # Palm-normal gating & Relative Trackpad mode
+│   │   ├── app_presets.py            # Foreground .exe process preset adapter
+│   │   └── orchestrator.py           # Central spatial coordinator & async UIA worker
+│   │
+│   ├── gestures/
+│   │   ├── engine.py                 # 3D pad-pinch, 120ms rollback, fist & left-mode FSM
+│   │   ├── few_shot_engine.py        # 63-dim cosine similarity custom gesture matcher
+│   │   └── train_custom.py           # CLI trainer for custom gestures
 │   │
 │   ├── os_bridge/
-│   │   ├── live_accessibility.py # Native oleacc.dll element introspection
-│   │   ├── ui_magnetism.py       # Sub-pixel gravitational attraction basins
-│   │   ├── win32_kernel.py       # Direct user32.dll input synthesis
-│   │   └── volume_control.py     # Continuous Core Audio & brightness controller
+│   │   ├── win32_kernel.py           # 64-bit ctypes Win32 input & Per-Monitor v2 DPI
+│   │   ├── live_accessibility.py     # COM MTA IUIAutomation & Win32 element inspector
+│   │   ├── ui_magnetism.py           # Thread-safe gravitational target attraction basins
+│   │   ├── volume_control.py         # Core Audio (pycaw) & brightness controller
+│   │   └── audio_feedback.py         # Asynchronous chime cues
 │   │
 │   ├── service/
-│   │   ├── audio_haptics.py      # In-memory PCM wave synthetic audio haptics
-│   │   ├── window_dragger.py     # Fist window drag state machine
-│   │   ├── scroll_controller.py  # Two-finger kinetic scroll with momentum
-│   │   └── voice_intent.py       # Multimodal voice command recognizer
+│   │   ├── audio_haptics.py          # In-memory 44.1 kHz PCM tactile audio haptics
+│   │   ├── scroll_controller.py      # dt-normalized two-finger kinetic scroll
+│   │   ├── swipe_detector.py         # 3-finger desktop/task-view swipe detector
+│   │   ├── spatial_zoom.py           # Dual-hand pinch-to-zoom controller
+│   │   ├── window_dragger.py         # Fist spatial window drag state machine
+│   │   ├── voice_intent.py           # Offline faster-whisper / SpeechRecognition intents
+│   │   ├── hotkey_daemon.py          # Global Ctrl+Alt+A Win32 toggle daemon
+│   │   └── setup_hotkey.py           # Windows shortcut registrar
 │   │
-│   ├── games/
-│   │   ├── engine.py             # Game mode orchestrator & profile manager
-│   │   ├── trigger.py            # Dual-hand fist bump trigger detector
-│   │   └── profiles/             # Modular game profiles (Subway Surfers, Racing, etc.)
+│   ├── cortex/
+│   │   ├── session_analyst.py        # Qwen background session telemetry tuner
+│   │   └── vision_analyst.py         # Opt-in rolling screen context analyst
+│   │
+│   ├── telemetry/
+│   │   └── session_logger.py         # Per-frame JSONL telemetry logger
 │   │
 │   └── ui/
-│       ├── dynamic_island.py     # Native morphing Dynamic Island overlay
-│       ├── hud.py                # Studio HUD & landmark visualizer
-│       ├── floating_orb.py       # Ambient reactive floating glass orb
-│       └── air_canvas.py         # In-air drawing & presentation laser pointer
+│       ├── tk_host.py                # Shared single-thread Tkinter host
+│       ├── dynamic_island.py         # Morphing Dynamic Island status capsule
+│       ├── cursor_halo.py            # Morphing glass cursor ring overlay
+│       ├── air_canvas.py             # Multi-monitor click-through laser & ink canvas
+│       ├── floating_orb.py           # Ambient floating glass orb overlay
+│       ├── hud.py                    # Preview HUD, skeleton & live diagnostic bar
+│       └── tray.py                   # Windows System Tray daemon
 │
-├── tests/                        # 266/266 Automated Unit Tests
-├── config.toml                   # Configurable sensitivity & deadband thresholds
-├── requirements.txt              # Dependency specification
-├── pyproject.toml                # Modern PEP 517/518/621 packaging
-├── CONTRIBUTING.md               # Contribution guidelines & development workflow
-├── SECURITY.md                   # Security vulnerability reporting policy
-└── LICENSE                       # MIT License
+├── tests/                            # 240/240 Automated Unit, Golden & Death-Stress Tests
+├── config.toml                       # Default filter, ballistics, scroll, gesture & hardware config
+├── requirements.txt                  # Dependency specification
+├── pyproject.toml                    # PEP 517/518/621 packaging (aerotouch = src.main:main)
+├── CONTRIBUTING.md                   # Contribution guidelines
+├── SECURITY.md                       # Security vulnerability reporting policy
+└── LICENSE                           # MIT License
 ```
 
 ---

@@ -533,16 +533,22 @@ class BimanualEngine:
                 self._is_pinch_holding = True
                 pinch_hold_event = "PINCH_DOWN"
 
-        # Pinch-Drift Stabilization (120ms Heisenberg Rollback Buffer + Pre-Pinch Freeze)
+        # Pinch-Drift Stabilization (120ms Heisenberg Rollback Buffer + Velocity-Gated Pre-Pinch Freeze)
+        # Never freeze cursor when fingers are resting statically; freeze ONLY when actively closing
+        # toward a pinch or already inside the pinch actuation zone.
         closing_pinch = (
             self._prev_norm_pinch is not None
-            and norm_pinch < (self._prev_norm_pinch - 0.03)
+            and norm_pinch < (self._prev_norm_pinch - 0.015)
             and norm_pinch < (self.pre_pinch_threshold + 0.06)
         )
         self._prev_norm_pinch = norm_pinch
 
         approaching_pinch = (
-            (norm_pinch < self.pre_pinch_threshold or norm_middle_pinch < self.pre_pinch_threshold or closing_pinch)
+            (
+                (norm_pinch < self.pre_pinch_threshold and closing_pinch)
+                or norm_pinch < self.pinch_threshold
+                or norm_middle_pinch < self.middle_pinch_threshold
+            )
             and not self.is_fist_active
         )
         if (approaching_pinch or self.is_pinching) and not self._is_pinch_holding:

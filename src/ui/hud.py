@@ -182,6 +182,15 @@ class SpatialHUD:
             cv2.putText(frame, pinch_label, (mid_x + 8, mid_y - 8),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.45, tether_color, 1, cv2.LINE_AA)
 
+            # Live diagnostic pill (bottom-left) for instant threshold visibility
+            norm_mid = action_state.get("middle_pinch_distance", 1.0)
+            is_hold = action_state.get("is_pinch_holding", False)
+            is_anchor = action_state.get("approaching_pinch", False) or is_pinching
+            diag_state = "HOLD" if is_hold else ("LOCK" if is_anchor else "FREE")
+            diag_text = f"L:{norm_pinch:.2f}  R:{norm_mid:.2f}  PTR:{diag_state}"
+            cv2.putText(frame, diag_text, (12, h - 14),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.45, (200, 230, 255), 1, cv2.LINE_AA)
+
             # Fist drag indicator
             if is_fist:
                 wrist_pt = (int(right_hand.points[0][0] * w), int(right_hand.points[0][1] * h))

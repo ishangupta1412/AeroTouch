@@ -150,11 +150,13 @@ class VoiceIntentService:
 
         import speech_recognition as sr  # type: ignore
 
+        calibrated = False
         while self.running:
             try:
                 with self._microphone as source:
-                    # Short ambient calibration
-                    self._recognizer.adjust_for_ambient_noise(source, duration=0.2)
+                    if not calibrated:
+                        self._recognizer.adjust_for_ambient_noise(source, duration=0.3)
+                        calibrated = True
                     audio = self._recognizer.listen(source, timeout=3.0, phrase_time_limit=3.0)
 
                 if not self.running:

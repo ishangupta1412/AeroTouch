@@ -463,22 +463,23 @@ def run_aerotouch(
                 pass
         print("[AeroTouch]: Hardware links safely released.")
 
-        # Trigger Autonomous Background Qwen Kinematic Optimization (only if Ollama responds fast)
-        print("\n[AeroTouch Cortex]: Checking local Qwen coach...")
-        try:
-            import requests as _req
-            _req.get("http://localhost:11434/api/tags", timeout=1.5)
-            from src.cortex.session_analyst import SessionAnalyst
-            analyst = SessionAnalyst()
-            tune_result = analyst.analyze_latest_session()
-            status = tune_result.get("status")
-            if status == "tuned":
-                print(f"[Cortex Self-Tuning]: Adapted parameters: {tune_result.get('recommendations')}")
-            else:
-                reason = tune_result.get('reason', 'Precision nominal')
-                print(f"[Cortex Self-Tuning]: Status: {status} ({reason})")
-        except Exception as e:
-            print(f"[Cortex Self-Tuning]: Analysis deferred ({e})")
+        # Trigger Autonomous Background Qwen Kinematic Optimization ONLY when explicitly requested (--auto-tune)
+        if "--auto-tune" in sys.argv:
+            print("\n[AeroTouch Cortex]: Checking local Qwen coach...")
+            try:
+                import requests as _req
+                _req.get("http://localhost:11434/api/tags", timeout=1.5)
+                from src.cortex.session_analyst import SessionAnalyst
+                analyst = SessionAnalyst()
+                tune_result = analyst.analyze_latest_session()
+                status = tune_result.get("status")
+                if status == "tuned":
+                    print(f"[Cortex Self-Tuning]: Adapted parameters: {tune_result.get('recommendations')}")
+                else:
+                    reason = tune_result.get('reason', 'Precision nominal')
+                    print(f"[Cortex Self-Tuning]: Status: {status} ({reason})")
+            except Exception as e:
+                print(f"[Cortex Self-Tuning]: Analysis deferred ({e})")
 
 
 def main():

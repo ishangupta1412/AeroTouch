@@ -57,21 +57,38 @@ class NativeHotkeyDaemon:
                 self.active_process.terminate()
             print("[AeroTouch]: Hotkey unregistered safely.")
 
+    def _stop_active_process(self):
+        if not self.active_process:
+            return
+        if self.active_process.poll() is None:
+            try:
+                import signal
+                self.active_process.send_signal(signal.CTRL_BREAK_EVENT)
+                self.active_process.wait(timeout=2.5)
+            except Exception:
+                try:
+                    self.active_process.terminate()
+                    self.active_process.wait(timeout=1.5)
+                except Exception:
+                    pass
+        self.active_process = None
+
     def _on_hotkey_triggered(self):
-        # If already running, toggle OFF
+        # If already running, toggle OFF cleanly
         if self.active_process and self.active_process.poll() is None:
             print("[HOTKEY]: Ctrl+Alt+A detected -> Stopping AeroTouch...")
             winsound.MessageBeep(winsound.MB_ICONASTERISK)
-            self.active_process.terminate()
-            self.active_process = None
+            self._stop_active_process()
         else:
             # If stopped, toggle ON
             print("[HOTKEY]: Ctrl+Alt+A detected -> Starting AeroTouch with Floating Orb...")
             winsound.MessageBeep(winsound.MB_OK)
             base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            creation_flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
             self.active_process = subprocess.Popen(
                 [sys.executable, "-m", "src.main", "--orb"],
-                cwd=base_dir
+                cwd=base_dir,
+                creationflags=creation_flags,
             )
 
 

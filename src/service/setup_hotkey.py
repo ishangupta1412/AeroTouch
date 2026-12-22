@@ -9,6 +9,8 @@ import subprocess
 
 
 def register_global_hotkey(hotkey: str = "Ctrl+Alt+A") -> bool:
+    base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    bat_path = os.path.join(base_dir, "Start_AeroTouch.bat")
     ps_script = f"""
     $WshShell = New-Object -ComObject WScript.Shell
     $targets = @(
@@ -21,8 +23,8 @@ def register_global_hotkey(hotkey: str = "Ctrl+Alt+A") -> bool:
         $dir = Split-Path $path
         if (Test-Path $dir) {{
             $Shortcut = $WshShell.CreateShortcut($path)
-            $Shortcut.TargetPath = "$env:USERPROFILE\\OneDrive\\Desktop\\AeroTouch\\Start_AeroTouch.bat"
-            $Shortcut.WorkingDirectory = "$env:USERPROFILE\\OneDrive\\Desktop\\AeroTouch"
+            $Shortcut.TargetPath = "{bat_path}"
+            $Shortcut.WorkingDirectory = "{base_dir}"
             $Shortcut.Hotkey = "{hotkey}"
             $Shortcut.Description = "AeroTouch Spatial OS Hand Control"
             $Shortcut.IconLocation = "shell32.dll, 44"

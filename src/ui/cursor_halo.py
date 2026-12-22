@@ -31,6 +31,8 @@ class CursorHaloOverlay:
         self._pos: Optional[Tuple[int, int]] = None
         self._state: str = "HOVER"  # HOVER | LOCKED | PINCH
         self._is_visible: bool = False
+        self._last_geom: Optional[Tuple[int, int]] = None
+        self._last_drawn_state: Optional[str] = None
 
     def start(self) -> None:
         if self.running:
@@ -143,23 +145,27 @@ class CursorHaloOverlay:
             return
 
         half = self.size // 2
-        wx = self._pos[0] - half
-        wy = self._pos[1] - half
-        self.root.geometry(f"{self.size}x{self.size}+{wx}+{wy}")
+        wx = int(self._pos[0]) - half
+        wy = int(self._pos[1]) - half
+        if self._last_geom != (wx, wy):
+            self.root.geometry(f"{self.size}x{self.size}+{wx}+{wy}")
+            self._last_geom = (wx, wy)
         if not self._is_visible:
             self.root.deiconify()
             self._is_visible = True
 
-        self.canvas.delete("all")
-        if self._state == "PINCH":
-            color, r = "#10b981", half - 4
-        elif self._state == "LOCKED":
-            color, r = "#f59e0b", half - 3
-        else:
-            color, r = "#06b6d4", half - 6
+        if self._last_drawn_state != self._state:
+            self.canvas.delete("all")
+            if self._state == "PINCH":
+                color, r = "#10b981", half - 4
+            elif self._state == "LOCKED":
+                color, r = "#f59e0b", half - 3
+            else:
+                color, r = "#06b6d4", half - 6
 
-        self.canvas.create_oval(
-            half - r, half - r, half + r, half + r,
-            outline=color, width=2
-        )
+            self.canvas.create_oval(
+                half - r, half - r, half + r, half + r,
+                outline=color, width=2
+            )
+            self._last_drawn_state = self._state
         self.root.after(16, self._tick)

@@ -210,6 +210,56 @@ class TestBimanualEngine(unittest.TestCase):
         mode = self.engine.evaluate_left_modifier(hand)
         self.assertEqual(mode, HandMode.POINTER_NAV)
 
+    def test_pinch_override_during_active_fist_emits_drag_end(self):
+        """If a pinch overrides an active fist drag, DRAG_END must be emitted so dragger never leaks."""
+        points = [(0.5, 0.8, 0.0)] * 21
+        points[0] = (0.5, 0.8, 0.0)
+        points[9] = (0.5, 0.6, 0.0)
+        points[2] = (0.45, 0.75, 0.0)
+        points[17] = (0.55, 0.65, 0.0)
+        for pip in [6, 10, 14, 18]:
+            points[pip] = (0.5, 0.5, 0.0)
+        for tip in [8, 12, 16, 20]:
+            points[tip] = (0.5, 0.65, 0.0)
+        points[4] = (0.43, 0.72, 0.0)
+        fist = HandLandmarks(points=points, handedness="Right")
+
+        self.engine.evaluate_right_action(fist, now=30.0)
+        res_start = self.engine.evaluate_right_action(fist, now=30.033)
+        self.assertEqual(res_start["fist_event"], "DRAG_START")
+        self.assertTrue(self.engine.is_fist_active)
+
+        pinch = self._make_dummy_hand(pinch=True)
+        res_override = self.engine.evaluate_right_action(pinch, now=30.066)
+        self.assertEqual(res_override["fist_event"], "DRAG_END")
+        self.assertFalse(self.engine.is_fist_active)
+
+    def test_tracking_loss_releases_held_pinch_mouse_button(self):
+        """When right_hand drops during pinch-hold, orchestrator must call mouse_up(left=True)."""
+        from unittest.mock import MagicMock
+        from src.core.orchestrator import SpatialOrchestrator
+
+        orch = SpatialOrchestrator(profile_path="__nonexistent_profile__.json")
+        self.assertEqual(orch.filter.filter_x.beta, 1.8)
+        orch.kernel.move_cursor = MagicMock()
+        orch.kernel.click = MagicMock()
+        orch.kernel.mouse_down = MagicMock()
+        orch.kernel.mouse_up = MagicMock()
+
+        pinch = self._make_dummy_hand(pinch=True)
+        orch.process_spatial_frame(pinch, None, timestamp=1.00)
+        orch.process_spatial_frame(pinch, None, timestamp=1.02)
+        res_hold = orch.process_spatial_frame(pinch, None, timestamp=1.35)
+        self.assertEqual(res_hold["action_executed"], "MOUSE_PINCH_HOLD_START")
+        orch.kernel.mouse_down.assert_called_once_with(left=True)
+
+        # Hand disappears suddenly
+        orch.process_spatial_frame(None, None, timestamp=1.40)
+        orch.kernel.mouse_up.assert_called_once_with(left=True)
+        self.assertFalse(orch._pinch_mouse_is_down)
+        self.assertFalse(orch.engine.is_pinching)
+        self.assertFalse(orch.engine._is_pinch_holding)
+
 
 if __name__ == '__main__':
     unittest.main()

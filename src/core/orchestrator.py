@@ -59,7 +59,7 @@ class SpatialOrchestrator:
         self.mapper = ScreenSpaceMapper(screen_width=vw, screen_height=vh, origin_x=vx, origin_y=vy)
         self.filter = PrecisionSpatialFilter2D(
             min_cutoff=profile.get("min_cutoff", 0.05),    # Rock-solid stillness at rest
-            beta=profile.get("beta", 0.015),                # Velocity response for sweeps
+            beta=profile.get("beta", 1.8),                  # Velocity response for sweeps (matches config.toml)
             deadband=profile.get("deadband", 0.0025)        # ~4.8px noise gate suppresses tremor
         )
         self.engine = BimanualEngine(
@@ -116,6 +116,45 @@ class SpatialOrchestrator:
         self._hermite_lock = threading.Lock()
         self._hermite_last_waypoint_time: float = 0.0
         self._hermite_last_sent: Optional[Tuple[int, int]] = None
+        self._pinch_mouse_is_down: bool = False
+
+    def _release_active_inputs_and_reset_tracking(self) -> None:
+        """
+        Safely releases any held mouse button or active window drag and resets
+        all temporal/tracking state on hand loss, lock, disengage, or mode switch.
+        """
+        if self._pinch_mouse_is_down:
+            self._pinch_mouse_is_down = False
+            try:
+                self.kernel.mouse_up(left=True)
+            except Exception:
+                pass
+        if self.dragger.is_dragging:
+            self.dragger.end_drag()
+
+        self.filter.reset()
+        self.predictive_filter.reset()
+        self.kalman_filter.reset()
+        self.ballistics.reset()
+        self.scroll_ctrl.reset()
+        self.swipe_detector.reset()
+        self.zoom_ctrl.reset()
+
+        self.engine.pinch_streak = 0
+        self.engine.middle_pinch_streak = 0
+        self.engine.is_pinching = False
+        self.engine._is_pinch_holding = False
+        self.engine._pinch_anchor = None
+        self.engine._last_stable_cursor = None
+        self.engine._prev_norm_pinch = None
+        self.engine.is_fist_active = False
+        self.engine.fist_streak = 0
+        self.engine.fist_release_streak = 0
+
+        self.custom_gesture_streak = 0
+        self.last_custom_gesture_name = None
+        self._hermite_last_waypoint_time = 0.0
+        self._hermite_last_sent = None
 
     def start_hermite_driver(self, rate_hz: int = 120) -> None:
         """Starts high-frequency Hermite sub-frame cursor interpolation between camera frames."""
@@ -415,8 +454,9 @@ class SpatialOrchestrator:
 
         lock_progress = min(1.0, self.shaka_streak / max(1, self.shaka_required_frames))
 
-        # If system is LOCKED, freeze all spatial inputs completely
+        # If system is LOCKED, release any held inputs and freeze all spatial inputs completely
         if self.is_locked:
+            self._release_active_inputs_and_reset_tracking()
             return {
                 "system_state": "LOCKED",
                 "lock_progress": lock_progress,
@@ -430,6 +470,8 @@ class SpatialOrchestrator:
         bump_triggered, bump_progress = self.game_engine.evaluate_trigger(right_hand, left_hand, timestamp)
         if bump_triggered:
             is_gaming = self.game_engine.toggle(self.kernel)
+            if is_gaming:
+                self._release_active_inputs_and_reset_tracking()
             toggle_action = "GAME_MODE_ENABLED" if is_gaming else "GAME_MODE_DISABLED"
             play_chime_async(is_lock=not is_gaming)
 
@@ -464,6 +506,7 @@ class SpatialOrchestrator:
             if self.use_engagement_gating:
                 engaged, eng_conf = self.engagement_engine.evaluate_engagement(right_hand)
                 if not engaged:
+                    self._release_active_inputs_and_reset_tracking()
                     result_summary["mode"] = "DISENGAGED"
                     return result_summary
 
@@ -657,17 +700,24 @@ class SpatialOrchestrator:
                 self.kernel.click(left=False)
                 result_summary["action_executed"] = "MOUSE_RIGHT_CLICK"
 
-            # Pinch-and-Hold Drag-and-Drop / Text Selection
+            # Pinch-and-Hold Drag-and-Drop / Text Selection (strict down/up symmetry)
             pinch_hold_ev = action_state.get("pinch_hold_event")
             if pinch_hold_ev == "PINCH_DOWN" and left_mode == HandMode.POINTER_NAV:
+                self._pinch_mouse_is_down = True
                 self.kernel.mouse_down(left=True)
                 result_summary["action_executed"] = "MOUSE_PINCH_HOLD_START"
-            elif pinch_hold_ev == "PINCH_UP":
+            elif pinch_hold_ev == "PINCH_UP" and self._pinch_mouse_is_down:
+                self._pinch_mouse_is_down = False
                 self.kernel.mouse_up(left=True)
                 result_summary["action_executed"] = "MOUSE_PINCH_HOLD_END"
 
             # Check Custom Few-Shot Gestures (e.g. Media, Hotkey, Screenshot)
-            if not is_scroll and not action_state.get("is_fist") and not action_state.get("click_event"):
+            if (
+                not is_scroll
+                and not action_state.get("is_fist")
+                and not action_state.get("click_event")
+                and not action_state.get("right_click_event")
+            ):
                 custom_match = self.custom_engine.classify(right_hand)
                 if custom_match is not None:
                     c_name, c_sim, c_meta = custom_match
@@ -688,16 +738,7 @@ class SpatialOrchestrator:
                     self.custom_gesture_streak = 0
                     self.last_custom_gesture_name = None
         else:
-            # Tracking lost / Hand absent: reset spatial state cleanly
-            self.filter.reset()
-            self.ballistics.reset()
-            self.scroll_ctrl.reset()
-            self.swipe_detector.reset()
-            self.zoom_ctrl.reset()
-            self.engine.pinch_streak = 0
-            self.engine.middle_pinch_streak = 0
-            self.engine.is_pinching = False
-            if self.dragger.is_dragging:
-                self.dragger.end_drag()
+            # Tracking lost / Hand absent: safely release held inputs and reset spatial state
+            self._release_active_inputs_and_reset_tracking()
 
         return result_summary

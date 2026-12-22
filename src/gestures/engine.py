@@ -332,11 +332,15 @@ class BimanualEngine:
 
         # Critical: If the user is actively pinching (Index + Thumb OR Middle + Thumb),
         # it is a click intent — override any false fist trigger so clicking is NEVER blocked!
+        # Emit DRAG_END if a fist drag was previously active so the window dragger never leaks state.
         MIDDLE_PINCH_THRESHOLD = self.pinch_threshold * 1.15  # Middle finger normalises higher anatomically
         if norm_pinch < self.pinch_threshold or norm_middle_pinch < MIDDLE_PINCH_THRESHOLD:
             raw_is_fist = False
-            self.is_fist_active = False
+            if self.is_fist_active:
+                self.is_fist_active = False
+                fist_event = "DRAG_END"
             self.fist_streak = 0
+            self.fist_release_streak = 0
 
         if raw_is_fist:
             self.fist_streak += 1

@@ -13,10 +13,8 @@ from src.core.app_presets import AppPresetEngine
 from src.core.calibrator import PointerBallistics, ScreenSpaceMapper
 from src.core.config import AeroTouchConfig, load_config
 from src.core.engagement import EngagementGatingEngine, TrackingParadigm
-from src.core.gaze_tracker import GazeHybridTracker
 from src.core.one_euro_filter import PrecisionSpatialFilter2D
 from src.gestures.engine import BimanualEngine, GestureMath, HandLandmarks, HandMode
-from src.gestures.few_shot_engine import FewShotGestureEngine
 from src.os_bridge.audio_feedback import play_chime_async
 from src.os_bridge.live_accessibility import LiveUIAccessibilityInspector
 from src.os_bridge.ui_magnetism import UIMagnetismEngine
@@ -82,12 +80,6 @@ class SpatialOrchestrator:
         self.air_canvas = None
         self.last_snap_time: float = 0.0
 
-        # Few-Shot Custom Gesture Engine
-        self.custom_engine = FewShotGestureEngine()
-        self.custom_gesture_streak: int = 0
-        self.last_custom_gesture_time: float = 0.0
-        self.last_custom_gesture_name: Optional[str] = None
-
         # Shaka Gesture (🤙) Lock / Sleep State Machine
         self.is_locked: bool = False
         self.shaka_streak: int = 0
@@ -98,7 +90,6 @@ class SpatialOrchestrator:
         # Spatial Computing Engines
         self.engagement_engine = EngagementGatingEngine()
         self.use_engagement_gating: bool = False
-        self.gaze_tracker = GazeHybridTracker(enabled=True)
         self.haptics = AudioHapticsEngine()
         self.magnetism = UIMagnetismEngine()
         self.app_presets = AppPresetEngine()
@@ -159,10 +150,6 @@ class SpatialOrchestrator:
         """Releases all background workers and held OS inputs cleanly."""
         self._release_active_inputs_and_reset_tracking()
         self.stop_accessibility_worker()
-        try:
-            self.gaze_tracker.close()
-        except Exception:
-            pass
 
     def _release_active_inputs_and_reset_tracking(self) -> None:
         """
@@ -199,9 +186,6 @@ class SpatialOrchestrator:
         self.engine.is_fist_active = False
         self.engine.fist_streak = 0
         self.engine.fist_release_streak = 0
-
-        self.custom_gesture_streak = 0
-        self.last_custom_gesture_name = None
 
     def _drain_commands(self) -> None:
         """Executes queued cross-thread commands safely on the main frame thread."""
@@ -244,84 +228,9 @@ class SpatialOrchestrator:
             self._command_queue.put(self._release_active_inputs_and_reset_tracking)
         return self.is_locked
 
-    def apply_context_profile(self, recommendations: Dict[str, any]) -> None:
-        """
-        Queues live parameter updates from background intelligence threads
-        so they apply atomically on the main frame loop.
-        """
-        def _apply():
-            if "deadband" in recommendations:
-                self.filter.deadband = max(0.001, min(0.008, float(recommendations["deadband"])))
-            if "ballistics_precision_gain" in recommendations:
-                self.ballistics.precision_gain = max(0.3, min(0.8, float(recommendations["ballistics_precision_gain"])))
-            if "ballistics_max_multiplier" in recommendations:
-                self.ballistics.max_multiplier = max(1.5, min(2.5, float(recommendations["ballistics_max_multiplier"])))
-            if "scroll_sensitivity" in recommendations:
-                self.scroll_ctrl.sensitivity = max(8.0, min(25.0, float(recommendations["scroll_sensitivity"])))
-            reasoning = recommendations.get("reasoning", "")
-            if reasoning:
-                print(f"[AeroTouch Vision]: Context adaptation applied — {reasoning}")
-
-        self._command_queue.put(_apply)
-
     def attach_air_canvas(self, air_canvas) -> None:
         """Attaches live desktop AirCanvas overlay instance."""
         self.air_canvas = air_canvas
-
-    def handle_voice_intent(self, intent: str) -> Optional[str]:
-        """
-        Executes multimodal voice intents directly through the OS kernel bridge.
-        Returns the name of the executed action or None.
-        """
-        action = None
-        if intent == "VOICE_COPY":
-            self.kernel.hotkey(VirtualKey.VK_CONTROL, ord('C'))
-            action = "VOICE_COPY"
-        elif intent == "VOICE_PASTE":
-            self.kernel.hotkey(VirtualKey.VK_CONTROL, ord('V'))
-            action = "VOICE_PASTE"
-        elif intent == "VOICE_UNDO":
-            self.kernel.hotkey(VirtualKey.VK_CONTROL, ord('Z'))
-            action = "VOICE_UNDO"
-        elif intent == "VOICE_CLOSE_WINDOW":
-            self.kernel.hotkey(VirtualKey.VK_MENU, VirtualKey.VK_F4)
-            action = "VOICE_CLOSE_WINDOW"
-        elif intent == "VOICE_MAXIMIZE":
-            self.kernel.hotkey(VirtualKey.VK_LWIN, VirtualKey.VK_UP)
-            action = "VOICE_MAXIMIZE"
-        elif intent == "VOICE_MINIMIZE":
-            self.kernel.hotkey(VirtualKey.VK_LWIN, VirtualKey.VK_DOWN)
-            action = "VOICE_MINIMIZE"
-        elif intent == "VOICE_TASK_VIEW":
-            self.kernel.hotkey(VirtualKey.VK_LWIN, VirtualKey.VK_TAB)
-            action = "VOICE_TASK_VIEW"
-        elif intent == "VOICE_SCREENSHOT":
-            self.kernel.hotkey(VirtualKey.VK_LWIN, VirtualKey.VK_SHIFT, ord('S'))
-            action = "VOICE_SCREENSHOT"
-        elif intent == "VOICE_TOGGLE_LASER":
-            if self.air_canvas:
-                self.air_canvas.set_laser(not self.air_canvas.laser_enabled)
-                action = "VOICE_LASER_TOGGLED"
-        elif intent == "VOICE_TOGGLE_DRAW":
-            if self.air_canvas:
-                self.air_canvas.set_drawing(not self.air_canvas.drawing_enabled)
-                action = "VOICE_DRAW_TOGGLED"
-        elif intent == "VOICE_CLEAR_CANVAS":
-            if self.air_canvas:
-                self.air_canvas.clear()
-                action = "VOICE_CANVAS_CLEARED"
-        elif intent == "VOICE_PAUSE":
-            self.is_locked = True
-            if hasattr(self, "_command_queue"):
-                self._command_queue.put(self._release_active_inputs_and_reset_tracking)
-            action = "VOICE_SYSTEM_PAUSED"
-            play_chime_async(is_lock=True)
-        elif intent == "VOICE_RESUME":
-            self.is_locked = False
-            action = "VOICE_SYSTEM_RESUMED"
-            play_chime_async(is_lock=False)
-
-        return action
 
     def process_spatial_frame(
         self,
@@ -419,10 +328,6 @@ class SpatialOrchestrator:
                 self.ballistics.cursor_x = max(0.0, min(1.0, self.ballistics.cursor_x + dx_rel * sens))
                 self.ballistics.cursor_y = max(0.0, min(1.0, self.ballistics.cursor_y + dy_rel * sens))
                 norm_x, norm_y = self.ballistics.cursor_x, self.ballistics.cursor_y
-
-            # Optional Gaze + Hand Hybrid Coarse Assist ("Look + Pinch")
-            if self.gaze_tracker.available:
-                norm_x, norm_y = self.gaze_tracker.blend_with_hand(norm_x, norm_y)
 
             # Stage 1: Adaptive 1-Euro Filter + Deadband Noise Gate
             smooth_x, smooth_y = self.filter.filter(norm_x, norm_y, timestamp=timestamp)
@@ -596,32 +501,6 @@ class SpatialOrchestrator:
                 # Normal quick tap release before hold_threshold_seconds
                 self._pinch_mouse_is_down = False
                 self.kernel.mouse_up(left=True)
-
-            # Check Custom Few-Shot Gestures (e.g. Media, Hotkey, Screenshot)
-            if (
-                not is_scroll
-                and not action_state.get("is_fist")
-                and not action_state.get("click_event")
-                and not action_state.get("right_click_event")
-            ):
-                custom_match = self.custom_engine.classify(right_hand)
-                if custom_match is not None:
-                    c_name, _c_sim, c_meta = custom_match
-                    if c_name == self.last_custom_gesture_name:
-                        self.custom_gesture_streak += 1
-                    else:
-                        self.custom_gesture_streak = 1
-                        self.last_custom_gesture_name = c_name
-
-                    if self.custom_gesture_streak >= 3 and (timestamp - self.last_custom_gesture_time) > 0.8:
-                        action_type = c_meta.get("action", "HOTKEY")
-                        action_param = c_meta.get("action_param")
-                        self.kernel.execute_named_action(action_type, action_param)
-                        result_summary["action_executed"] = f"CUSTOM_GESTURE_{c_name}"
-                        self.last_custom_gesture_time = timestamp
-                else:
-                    self.custom_gesture_streak = 0
-                    self.last_custom_gesture_name = None
         else:
             # Tracking lost / Hand absent: safely release held inputs and reset spatial state
             self._release_active_inputs_and_reset_tracking()

@@ -243,7 +243,7 @@ class TestBimanualEngine(unittest.TestCase):
         from src.core.orchestrator import SpatialOrchestrator
 
         orch = SpatialOrchestrator(profile_path="__nonexistent_profile__.json")
-        self.assertEqual(orch.filter.filter_x.beta, 1.8)
+        self.assertEqual(orch.filter.filter_x.beta, 2.2)
         orch.kernel.move_cursor = MagicMock()
         orch.kernel.click = MagicMock()
         orch.kernel.mouse_down = MagicMock()

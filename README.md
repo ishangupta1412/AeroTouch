@@ -10,7 +10,7 @@
 <br/>
 
 [![CI](https://github.com/ishangupta1412/AeroTouch/actions/workflows/ci.yml/badge.svg)](https://github.com/ishangupta1412/AeroTouch/actions/workflows/ci.yml)
-[![Tests Passing](https://img.shields.io/badge/tests-240%20passed-10b981.svg?style=flat-square&logo=pytest&logoColor=white)](./tests)
+[![Tests Passing](https://img.shields.io/badge/tests-142%20passed-10b981.svg?style=flat-square&logo=pytest&logoColor=white)](./tests)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](./LICENSE)
 [![Platform: Windows 11](https://img.shields.io/badge/Platform-Windows%2011%20%7C%2010-0078d4.svg?style=flat-square&logo=windows&logoColor=white)](https://microsoft.com/windows)
 [![Python: 3.10+](https://img.shields.io/badge/Python-3.10%20%7C%203.11%20%7C%203.12-3776ab.svg?style=flat-square&logo=python&logoColor=white)](https://python.org)
@@ -136,7 +136,7 @@ Computer Vision       MediaPipe Tasks HandLandmarker (VIDEO + world_landmarks), 
 OS Interop & Kernel   64-bit Win32 ctypes (user32.dll, Per-Monitor v2 DPI, IUIAutomation COM MTA, pycaw)
 Overlays & Tray       Shared-Thread Tkinter (Dynamic Island, Cursor Halo, Multi-Monitor AirCanvas, Orb), Win32 Tray
 Self-Tuning (Opt-in)  Local Qwen via Ollama (--auto-tune / --vision-coach)
-Testing & CI          unittest (240/240 Tests incl. 1000-Frame Fuzz Death-Test & Golden Benchmark), GitHub Actions
+Testing & CI          unittest (142/142 Tests incl. 1000-Frame Fuzz Death-Test & Golden Benchmark), GitHub Actions
 ```
 
 ---
@@ -161,7 +161,7 @@ python -m venv .venv
 # Install dependencies
 pip install -r requirements.txt
 
-# Run the 240-test verification & golden benchmark suite
+# Run the 142-test verification & golden benchmark suite
 python -m unittest discover -s tests -p "test_*.py"
 
 # Launch AeroTouch Spatial Operating Layer
@@ -175,7 +175,7 @@ python main.py --orb            # Launch with Ambient Floating Glass Orb
 python main.py --tray           # Run headlessly in Windows System Tray (Cursor Halo auto-ON)
 python main.py --headless       # Run without preview camera window (Cursor Halo auto-ON)
 python main.py --halo           # Enable visionOS-style morphing cursor halo in preview mode
-python main.py --vision-coach   # Enable opt-in rolling context coach (Ollama / Moondream)
+python main.py --canvas         # Enable opt-in transparent AirCanvas laser & drawing overlay
 python main.py --auto-tune      # Enable opt-in Qwen session telemetry tuning on exit
 ```
 
@@ -207,15 +207,13 @@ AeroTouch/
 │   │   └── orchestrator.py           # Central spatial coordinator & async UIA worker
 │   │
 │   ├── gestures/
-│   │   ├── engine.py                 # 3D pad-pinch, 120ms rollback, fist & left-mode FSM
-│   │   ├── few_shot_engine.py        # 63-dim cosine similarity custom gesture matcher
-│   │   └── train_custom.py           # CLI trainer for custom gestures
+│   │   └── engine.py                 # 3D pad-pinch, 120ms rollback, fist & left-mode FSM
 │   │
 │   ├── os_bridge/
 │   │   ├── win32_kernel.py           # 64-bit ctypes Win32 input & Per-Monitor v2 DPI
 │   │   ├── live_accessibility.py     # COM MTA IUIAutomation & Win32 element inspector
 │   │   ├── ui_magnetism.py           # Thread-safe gravitational target attraction basins
-│   │   ├── volume_control.py         # Core Audio (pycaw) & brightness controller
+│   │   ├── volume_control.py         # Core Audio (pycaw) volume controller
 │   │   └── audio_feedback.py         # Asynchronous chime cues
 │   │
 │   ├── service/
@@ -224,13 +222,11 @@ AeroTouch/
 │   │   ├── swipe_detector.py         # 3-finger desktop/task-view swipe detector
 │   │   ├── spatial_zoom.py           # Dual-hand pinch-to-zoom controller
 │   │   ├── window_dragger.py         # Fist spatial window drag state machine
-│   │   ├── voice_intent.py           # Offline faster-whisper / SpeechRecognition intents
 │   │   ├── hotkey_daemon.py          # Global Ctrl+Alt+A Win32 toggle daemon
 │   │   └── setup_hotkey.py           # Windows shortcut registrar
 │   │
 │   ├── cortex/
-│   │   ├── session_analyst.py        # Qwen background session telemetry tuner
-│   │   └── vision_analyst.py         # Opt-in rolling screen context analyst
+│   │   └── session_analyst.py        # Opt-in Qwen background session telemetry tuner
 │   │
 │   ├── telemetry/
 │   │   └── session_logger.py         # Per-frame JSONL telemetry logger
@@ -244,7 +240,7 @@ AeroTouch/
 │       ├── hud.py                    # Preview HUD, skeleton & live diagnostic bar
 │       └── tray.py                   # Windows System Tray daemon
 │
-├── tests/                            # 240/240 Automated Unit, Golden & Death-Stress Tests
+├── tests/                            # 142/142 Automated Unit, Golden & Death-Stress Tests
 ├── config.toml                       # Default filter, ballistics, scroll, gesture & hardware config
 ├── requirements.txt                  # Dependency specification
 ├── pyproject.toml                    # PEP 517/518/621 packaging (aerotouch = src.main:main)

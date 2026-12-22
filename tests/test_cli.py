@@ -35,7 +35,7 @@ class TestCLIEntrypoint(unittest.TestCase):
 
     @patch("src.main.run_aerotouch")
     def test_flag_parsing_forwarding(self, mock_run):
-        with patch.object(sys, "argv", ["main.py", "--orb", "--no-island", "--no-vision", "--no-voice", "1"]):
+        with patch.object(sys, "argv", ["main.py", "--orb", "--no-island", "--canvas", "--halo", "1"]):
             main()
         mock_run.assert_called_once_with(
             camera_index=1,
@@ -43,10 +43,8 @@ class TestCLIEntrypoint(unittest.TestCase):
             use_island=False,
             show_preview=False,
             use_tray=False,
-            use_vision=False,
             use_canvas=True,
-            use_voice=False,
-            use_halo=False,
+            use_halo=True,
         )
 
 

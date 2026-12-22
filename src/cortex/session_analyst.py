@@ -77,9 +77,9 @@ class SessionAnalyst:
             "release_threshold": 0.39,
             "debounce_seconds": 0.15,
             "confirm_frames": 2,
-            "deadband": 0.0020,
-            "min_cutoff": 0.05,
-            "beta": 1.8,
+            "deadband": 0.0014,
+            "min_cutoff": 0.65,
+            "beta": 2.2,
             "sessions_analyzed": 0,
             "last_updated": None
         }

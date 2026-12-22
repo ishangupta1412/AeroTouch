@@ -217,11 +217,9 @@ class SpatialHUD:
             cv2.putText(frame, f"MODE: {mode_name}", (wrist_pt[0] - 50, wrist_pt[1] - 20),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.5, COLOR_LEFT_AMBER, 2, cv2.LINE_AA)
 
-        # 2. Studio Header Telemetry Bar
-        panel_h = 36
-        overlay = frame.copy()
-        cv2.rectangle(overlay, (0, 0), (w, panel_h), COLOR_PANEL_BG, -1)
-        cv2.addWeighted(overlay, 0.75, frame, 0.25, 0, frame)
+        # 2. Studio Header Telemetry Bar (zero-copy direct draw for 60 FPS throughput)
+        panel_h = 34
+        cv2.rectangle(frame, (0, 0), (w, panel_h), COLOR_PANEL_BG, -1)
 
         # Header Text
         system_state = result.get("system_state", "ACTIVE")

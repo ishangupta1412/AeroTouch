@@ -38,8 +38,6 @@ from src.ui.dynamic_island import DynamicIslandOverlay
 from src.ui.tray import AeroTouchTrayDaemon
 from src.ui.air_canvas import AirCanvasOverlay
 from src.ui.cursor_halo import CursorHaloOverlay
-from src.service.voice_intent import VoiceIntentService
-from src.cortex.vision_analyst import RollingVisionAnalyst
 from src.core.night_vision import AdaptiveNightVisionEnhancer
 from src.core.async_capture import AsyncCameraCapture
 
@@ -50,9 +48,7 @@ def run_aerotouch(
     use_island: bool = True,
     show_preview: bool = True,
     use_tray: bool = False,
-    use_vision: bool = True,
-    use_canvas: bool = True,
-    use_voice: bool = True,
+    use_canvas: bool = False,
     use_halo: bool = False,
 ):
     print("=" * 65)
@@ -78,15 +74,23 @@ def run_aerotouch(
                 if not c.isOpened():
                     continue
 
-                # Attempt 1280x720 HD capture
-                c.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
-                c.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+                # Request MJPG 640x480 @ 60 FPS for true zero-lag DirectShow throughput
+                try:
+                    c.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+                except Exception:
+                    pass
+                c.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+                c.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
                 c.set(cv2.CAP_PROP_FPS, 60)
+                try:
+                    c.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+                except Exception:
+                    pass
                 ret_ok, frame = c.read()
                 if ret_ok and frame is not None and getattr(frame, "size", 0) > 0:
                     return c
 
-                # Fallback to camera native/default resolution if 720p 60fps negotiation failed
+                # Fallback to camera native/default resolution if 480p 60fps negotiation failed
                 c.release()
                 c = cv2.VideoCapture(idx, backend)
                 if c.isOpened():
@@ -171,19 +175,7 @@ def run_aerotouch(
         tray.start()
         tray.notify("AeroTouch", "Spatial Operating Layer running in background tray mode.")
 
-    # ── Rolling Vision Intelligence Daemon ──────────────────────────────
-    vision_analyst: Optional[RollingVisionAnalyst] = None
-    if use_vision:
-        print("[AeroTouch Cortex]: Starting Rolling Vision Intelligence daemon...")
-        print("  Adaptive screen context analysis active (Win32 title analysis / Vision).")
-        vision_analyst = RollingVisionAnalyst(
-            on_params_updated=orchestrator.apply_context_profile,
-            screenshot_interval=4.0,
-            batch_size=10,
-        )
-        vision_analyst.start()
-
-    # ── AirCanvas & Presentation Laser Pointer Overlay ──────────────────
+    # ── AirCanvas & Presentation Laser Pointer Overlay (opt-in --canvas) ─
     air_canvas: Optional[AirCanvasOverlay] = None
     if use_canvas:
         print("[UI]: Initializing Transparent Desktop AirCanvas & Laser Pointer...")
@@ -200,16 +192,6 @@ def run_aerotouch(
     # ── Lock-Free Async Camera Capture Producer ─────────────────────────
     async_cap = AsyncCameraCapture(cap)
     async_cap.start()
-
-    # ── Multimodal Voice + Spatial Intent Service ───────────────────────
-    voice_service: Optional[VoiceIntentService] = None
-    if use_voice:
-        def _on_voice(intent: str):
-            action = orchestrator.handle_voice_intent(intent)
-            if action:
-                print(f"[AeroTouch Voice Intent]: Executed {action}")
-        voice_service = VoiceIntentService(on_intent=_on_voice)
-        voice_service.start()
 
     print("\n[ACTIVE]: AeroTouch Precision Spatial Engine Running. Press 'q' to stop.")
     print("Controls:")
@@ -229,7 +211,6 @@ def run_aerotouch(
     print("  * Press 'x': Clear All AirCanvas Annotations")
     print("  * Press 'k': Run 5-Second Personal Calibration Wizard")
     print("  * Press 't': Toggle Absolute Laser vs Relative Desk/Lap Trackpad Mode")
-    print("  * Voice Commands: 'copy', 'paste', 'close', 'maximize', 'screenshot', 'laser', 'draw', 'clear', 'pause'")
     print("  * Press 'r': Toggle Live Gesture Stream Recording (Dataset Generator)\n")
 
     frame_count = 0
@@ -271,8 +252,6 @@ def run_aerotouch(
 
             now = time.perf_counter()
             right_hand, left_hand = tracker.process_frame(frame)
-            if orchestrator.gaze_tracker.available:
-                orchestrator.gaze_tracker.process_frame(frame)
 
             if calib_wizard is not None and not calib_wizard.is_complete:
                 calib_wizard.feed_frame(right_hand)
@@ -441,19 +420,9 @@ def run_aerotouch(
                 orb.stop()
             except Exception:
                 pass
-        if vision_analyst:
-            try:
-                vision_analyst.stop()
-            except Exception:
-                pass
         if air_canvas:
             try:
                 air_canvas.stop()
-            except Exception:
-                pass
-        if voice_service:
-            try:
-                voice_service.stop()
             except Exception:
                 pass
         if telemetry is not None:
@@ -498,10 +467,9 @@ Options:
   --headless       Run without preview camera window
   --calibrate      Run 5-second personal gesture calibration on startup
   --halo           Enable visionOS-style morphing cursor halo (auto-on in headless/tray)
+  --canvas         Enable transparent desktop AirCanvas laser & drawing overlay
   --no-island      Disable top-of-screen Dynamic Island overlay
-  --vision-coach   Enable background rolling vision analyst (Ollama/Moondream)
-  --no-canvas      Disable transparent desktop inking canvas
-  --no-voice       Disable multimodal voice intent listener
+  --auto-tune      Enable opt-in Qwen session telemetry tuning on exit
   -h, --help       Show this help message and exit
 
 Controls:
@@ -524,9 +492,7 @@ Controls:
     if use_tray and "--preview" not in args:
         headless = True
     show_preview = not headless
-    use_vision = ("--vision-coach" in args) and ("--no-vision" not in args)
-    use_canvas = "--no-canvas" not in args
-    use_voice = "--no-voice" not in args
+    use_canvas = "--canvas" in args
     use_halo = "--halo" in args
 
     cam_id = 0
@@ -540,9 +506,7 @@ Controls:
         use_island=use_island,
         show_preview=show_preview,
         use_tray=use_tray,
-        use_vision=use_vision,
         use_canvas=use_canvas,
-        use_voice=use_voice,
         use_halo=use_halo,
     )
 

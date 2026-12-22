@@ -100,7 +100,7 @@ class TestGoldenBenchmark(unittest.TestCase):
                 json.dump({"beta": 99.0, "pinch_threshold": 0.01}, f)
 
             cfg = load_config(profile_path=prof)
-            self.assertEqual(cfg.beta, 3.0)             # clamped from 99.0
+            self.assertEqual(cfg.beta, 3.5)             # clamped from 99.0
             self.assertEqual(cfg.pinch_threshold, 0.15) # clamped from 0.01
             self.assertEqual(cfg.precision_gain, 0.5)   # loaded from config.toml [ballistics]
             self.assertEqual(cfg.scroll_sensitivity, 14.0)  # loaded from config.toml [scroll]

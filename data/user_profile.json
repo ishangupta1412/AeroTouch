@@ -5,9 +5,9 @@
   "debounce_seconds": 0.15,
   "confirm_frames": 2,
   "fist_curl_ratio": 0.80,
-  "deadband": 0.002,
-  "min_cutoff": 0.05,
-  "beta": 1.8,
+  "deadband": 0.0014,
+  "min_cutoff": 0.65,
+  "beta": 2.2,
   "sessions_analyzed": 5,
-  "last_updated": "2026-12-22 21:42:00"
+  "last_updated": "2026-12-22 22:32:00"
 }

@@ -24,8 +24,8 @@ PARAM_BOUNDS: Dict[str, Tuple[float, float]] = {
     "confirm_frames": (1, 4),
     "fist_curl_ratio": (0.65, 0.92),
     "deadband": (0.0010, 0.0080),
-    "min_cutoff": (0.02, 0.50),
-    "beta": (0.50, 3.00),
+    "min_cutoff": (0.05, 1.50),
+    "beta": (0.50, 3.50),
     "shaka_frames": (15, 90),
     "precision_threshold": (0.001, 0.015),
     "precision_gain": (0.20, 1.00),
@@ -41,9 +41,9 @@ PARAM_BOUNDS: Dict[str, Tuple[float, float]] = {
 @dataclass
 class AeroTouchConfig:
     # [filter]
-    min_cutoff: float = 0.05
-    beta: float = 1.8
-    deadband: float = 0.0020
+    min_cutoff: float = 0.65
+    beta: float = 2.2
+    deadband: float = 0.0014
 
     # [ballistics]
     precision_threshold: float = 0.003
